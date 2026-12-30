@@ -260,11 +260,25 @@ fun ModelManagerScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = if (state.llmStatus.isModelLoaded) StatusSafe else MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        state.llmStatus.memoryNotice?.let { notice ->
+                            Text(
+                                text = notice,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StatusModerate
+                            )
+                        }
                         state.llmStatus.detectedTemplateName?.let { tmpl ->
                             Text(
                                 text = "Auto-detected chat template: $tmpl",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        if (state.llmStatus.nativeLibraryLoaded && !state.llmStatus.lastError.isNullOrBlank()) {
+                            Text(
+                                text = state.llmStatus.lastError.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
                             )
                         }
                         if (state.llmStatus.isModelLoaded) {
@@ -304,8 +318,11 @@ fun ModelManagerScreen(
                         ) {
                             Text("No .gguf models imported yet", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Text(
-                                "Tap 'Import .gguf' to pick any Llama, Qwen, Gemma, Phi, or Mistral quantized model from your phone. " +
-                                    "For 6GB RAM devices, Q4_K_M models under 2.8 GB (1B–3B parameters) run fastest.",
+                                "Tap 'Import .gguf' to pick any Llama, Qwen, Gemma, Phi, or Mistral quantized model. " +
+                                    "If your phone has little free RAM (< 1.5 GB), start with an ultra-light Q4_K_M model:\n" +
+                                    "• SmolLM2-360M-Instruct (~270 MB)\n" +
+                                    "• Qwen2.5-0.5B-Instruct (~400 MB)\n" +
+                                    "• Llama-3.2-1B-Instruct (~770 MB)",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

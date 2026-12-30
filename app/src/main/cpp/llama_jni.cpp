@@ -263,7 +263,9 @@ Java_com_localdoc_ai_data_llm_LlamaEngine_nativeLoadModel(
     jobject /*thiz*/,
     jstring jModelPath,
     jint nCtx,
-    jint nThreads
+    jint nThreads,
+    jint nBatch,
+    jboolean useQ8KvCache
 ) {
     std::lock_guard<std::mutex> lock(g_engine_mutex);
     ensure_backend_initialized();
@@ -276,12 +278,12 @@ Java_com_localdoc_ai_data_llm_LlamaEngine_nativeLoadModel(
 
     unload_locked();
 
-    // 6GB RAM optimization: strictly use mmap (stream weights from storage on demand)
+    // 6GB / Low-RAM optimization: strictly use mmap (stream weights from storage on demand)
     // and never mlock (which pins weights into physical RAM and triggers Android LMK).
     llama_model_params mparams = llama_model_default_params();
     mparams.use_mmap = true;
     mparams.use_mlock = false;
-    mparams.n_gpu_layers = 0; // Safe CPU inference across all 6GB Android SoCs
+    mparams.n_gpu_layers = 0; // Safe CPU inference across all Android SoCs
 
     LOGI("Loading model via mmap (no mlock): %s", path.c_str());
     llama_model* model = llama_model_load_from_file(path.c_str(), mparams);
@@ -290,21 +292,44 @@ Java_com_localdoc_ai_data_llm_LlamaEngine_nativeLoadModel(
         return JNI_FALSE;
     }
 
-    const int32_t clamped_ctx = std::clamp(static_cast<int32_t>(nCtx), 512, 4096);
+    const int32_t clamped_ctx = std::clamp(static_cast<int32_t>(nCtx), 256, 4096);
+    const int32_t clamped_batch = std::clamp(static_cast<int32_t>(nBatch), 32, 256);
     const int32_t hw_cores = static_cast<int32_t>(std::max(1u, std::thread::hardware_concurrency()));
     const int32_t clamped_threads = std::clamp(static_cast<int32_t>(nThreads), 1, hw_cores);
 
     llama_context_params cparams = llama_context_default_params();
     cparams.n_ctx = static_cast<uint32_t>(clamped_ctx);
-    cparams.n_batch = 256;   // Smaller batch keeps scratch compute buffer lean on 6GB RAM
-    cparams.n_ubatch = 256;
+    cparams.n_batch = static_cast<uint32_t>(std::min(clamped_batch, clamped_ctx));
+    cparams.n_ubatch = cparams.n_batch;
     cparams.n_threads = clamped_threads;
     cparams.n_threads_batch = clamped_threads;
-    cparams.flash_attn = false; // Conservative default for broad CPU kernel compatibility
+
+    if (useQ8KvCache == JNI_TRUE) {
+        // Halves KV cache RAM usage on low-memory devices; flash_attn=true is required in b4920 for Q8_0 V cache
+        cparams.type_k = GGML_TYPE_Q8_0;
+        cparams.type_v = GGML_TYPE_Q8_0;
+        cparams.flash_attn = true;
+    } else {
+        cparams.type_k = GGML_TYPE_F16;
+        cparams.type_v = GGML_TYPE_F16;
+        cparams.flash_attn = false;
+    }
 
     llama_context* ctx = llama_init_from_model(model, cparams);
+    if (ctx == nullptr && useQ8KvCache == JNI_TRUE) {
+        // Safe fallback if a model architecture does not support Q8_0 KV / flash attention
+        LOGW("Q8_0 KV + flash_attn context init failed; retrying with F16 KV at lean n_ctx/n_batch");
+        cparams.type_k = GGML_TYPE_F16;
+        cparams.type_v = GGML_TYPE_F16;
+        cparams.flash_attn = false;
+        cparams.n_ctx = static_cast<uint32_t>(std::min(clamped_ctx, 512));
+        cparams.n_batch = static_cast<uint32_t>(std::min(clamped_batch, 64));
+        cparams.n_ubatch = cparams.n_batch;
+        ctx = llama_init_from_model(model, cparams);
+    }
+
     if (ctx == nullptr) {
-        LOGE("Failed to allocate llama_context (n_ctx=%d)", clamped_ctx);
+        LOGE("Failed to allocate llama_context (n_ctx=%d, n_batch=%d)", clamped_ctx, clamped_batch);
         llama_model_free(model);
         return JNI_FALSE;
     }
@@ -313,8 +338,8 @@ Java_com_localdoc_ai_data_llm_LlamaEngine_nativeLoadModel(
     g_ctx = ctx;
     g_model_path = path;
     g_cached_template = resolve_chat_template(model);
-    LOGI("Model loaded successfully. n_ctx=%d threads=%d template=%s",
-         clamped_ctx, clamped_threads, g_cached_template.c_str());
+    LOGI("Model loaded successfully. n_ctx=%u n_batch=%u q8kv=%d threads=%d",
+         llama_n_ctx(ctx), llama_n_batch(ctx), (cparams.type_k == GGML_TYPE_Q8_0) ? 1 : 0, clamped_threads);
     return JNI_TRUE;
 }
 
@@ -533,8 +558,8 @@ Java_com_localdoc_ai_data_llm_LlamaEngine_nativeGenerateStream(
         llama_sampler_chain_add(smpl, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
     }
 
-    // Evaluate prompt in bounded chunks matching n_batch (256)
-    const int32_t batch_size = 256;
+    // Evaluate prompt in bounded chunks matching the context's allocated n_batch
+    const int32_t batch_size = std::max(1, static_cast<int32_t>(llama_n_batch(g_ctx)));
     int32_t n_past = 0;
     while (n_past < static_cast<int32_t>(prompt_tokens.size())) {
         if (g_stop_requested.load()) {

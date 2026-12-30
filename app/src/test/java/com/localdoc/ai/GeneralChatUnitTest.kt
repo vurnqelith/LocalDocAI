@@ -110,4 +110,29 @@ class GeneralChatUnitTest {
         assertTrue(longTitle.length <= 42)
         assertTrue(longTitle.endsWith("…"))
     }
+
+    @Test
+    fun lowRamPlanner_adaptsContextBatchThreadsAndQuantizedKv() {
+        val defaults = InferenceSettings(contextWindow = 2048, cpuThreads = 6)
+
+        val ultraLow = com.localdoc.ai.data.llm.LlamaEngine.planForAvailableRam(defaults, 850L * 1024L * 1024L)
+        assertEquals(512, ultraLow.contextWindow)
+        assertEquals(64, ultraLow.batchSize)
+        assertEquals(2, ultraLow.threads)
+        assertTrue(ultraLow.useQ8KvCache)
+        assertTrue(ultraLow.notice!!.contains("Ultra-Low RAM"))
+
+        val low = com.localdoc.ai.data.llm.LlamaEngine.planForAvailableRam(defaults, 1600L * 1024L * 1024L)
+        assertEquals(1024, low.contextWindow)
+        assertEquals(64, low.batchSize)
+        assertEquals(3, low.threads)
+        assertTrue(low.useQ8KvCache)
+        assertTrue(low.notice!!.contains("Low-RAM"))
+
+        val healthy = com.localdoc.ai.data.llm.LlamaEngine.planForAvailableRam(defaults, 3200L * 1024L * 1024L)
+        assertEquals(2048, healthy.contextWindow)
+        assertEquals(128, healthy.batchSize)
+        assertEquals(6, healthy.threads)
+        assertTrue(healthy.useQ8KvCache)
+    }
 }

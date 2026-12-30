@@ -53,11 +53,16 @@ app/build/outputs/apk/debug/app-debug.apk
 ## 3. Importing a Local LLM (`.gguf` Model)
 
 1. Download any open-weight quantized `.gguf` chat model to your phone's storage (for example from Hugging Face).
-2. **Recommended models for 6 GB RAM phones (keep under 2.8 GB):**
-   - `Qwen2.5-1.5B-Instruct` (`Q4_K_M`, ~1.0 GB) — very fast & accurate
-   - `Llama-3.2-3B-Instruct` (`Q4_K_M`, ~2.0 GB) — great reasoning quality
-   - `Gemma-2-2B-it` (`Q4_K_M`, ~1.6 GB) — strong summarization
-   - `Phi-3.5-mini-instruct` (`Q4_K_M`, ~2.2 GB) — concise Q&A
+2. **Recommended models by available free RAM (check the live RAM badge in the app):**
+   - **Low free RAM (0.6 – 1.2 GB free):**
+     - `SmolLM2-360M-Instruct` (`Q4_K_M`, ~270 MB) — runs almost everywhere
+     - `Qwen2.5-0.5B-Instruct` (`Q4_K_M`, ~400 MB) — best tiny general chat model
+   - **Moderate free RAM (1.2 – 2.2 GB free):**
+     - `Llama-3.2-1B-Instruct` (`Q4_K_M`, ~770 MB) — light & responsive
+     - `Qwen2.5-1.5B-Instruct` (`Q4_K_M`, ~1.0 GB) — great balance of speed & quality
+   - **Plenty of free RAM (2.5+ GB free on 6 GB+ phones):**
+     - `Gemma-2-2B-it` (`Q4_K_M`, ~1.6 GB) or `Llama-3.2-3B-Instruct` (`Q4_K_M`, ~2.0 GB)
+   > **Automatic Low-RAM Protection:** When free RAM drops below 2.2 GB (or 1.2 GB), LocalDoc AI automatically lowers context window (`1024` / `512`), batch size (`64`), thread count (`2–3`), and switches to a quantized **`Q8_0` KV cache** with `use_mmap = true` / `use_mlock = false`. Startup auto-load is also skipped after tight RAM or any interrupted load so the app never gets stuck crash-looping.
 3. Open **LocalDoc AI → Models → Import .gguf**.
 4. Pick the `.gguf` file via Android's file picker. LocalDoc AI automatically:
    - Reads the GGUF header (architecture, quantization, parameter count, context length)

@@ -90,6 +90,8 @@ data class LlmEngineStatus(
     val activeModelId: Long? = null,
     val activeModelName: String? = null,
     val detectedTemplateName: String? = null,
+    val effectiveContextWindow: Int? = null,
+    val memoryNotice: String? = null,
     val lastError: String? = null
 )
 

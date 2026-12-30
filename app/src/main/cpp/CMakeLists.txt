@@ -48,12 +48,12 @@ set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_SERVER OFF CACHE BOOL "" FORCE)
 set(LLAMA_CURL OFF CACHE BOOL "" FORCE)
 
-# ARM64 performance optimizations (compatible with baseline ARMv8-A devices with 6GB RAM)
-# Disable KleidiAI FetchContent download so offline/CI NDK builds are deterministic and fast.
+# ARM64 baseline compatibility: use -march=armv8-a so ARMv8.0-A devices without
+# optional fp16/dotprod extensions never crash with SIGILL.
 set(GGML_CCACHE OFF CACHE BOOL "" FORCE)
 if(${ANDROID_ABI} STREQUAL "arm64-v8a")
     set(GGML_CPU_KLEIDIAI OFF CACHE BOOL "" FORCE)
-    add_compile_options(-O3 -march=armv8-a+fp16+dotprod)
+    add_compile_options(-O3 -march=armv8-a)
 elseif(${ANDROID_ABI} STREQUAL "x86_64")
     add_compile_options(-O3 -msse4.2)
 endif()

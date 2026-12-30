@@ -125,9 +125,21 @@ class ModelRepositoryImpl @Inject constructor(
             val saved = entity.copy(id = insertedId).toDomain()
 
             if (isFirst) {
-                onProgress(0.97f, "Warming up model via mmap...")
-                val settings = settingsRepository.getCurrentSettings().inference
-                llamaEngine.loadModel(saved.id, saved.displayName, saved.localFilePath, settings)
+                val availBytes = readAvailableRamBytes()
+                val recommendedFree = (saved.fileSizeBytes * 0.65).toLong() + 350L * 1024L * 1024L
+                if (availBytes >= recommendedFree) {
+                    onProgress(0.97f, "Loading model in Low-RAM mmap mode...")
+                    val settings = settingsRepository.getCurrentSettings().inference
+                    llamaEngine.loadModel(
+                        modelId = saved.id,
+                        modelName = saved.displayName,
+                        modelFilePath = saved.localFilePath,
+                        settings = settings,
+                        availableRamBytes = availBytes
+                    )
+                } else {
+                    onProgress(0.99f, "Saved! Close background apps before loading (${Formatters.formatBytes(availBytes)} free).")
+                }
             }
             onProgress(1f, "Imported")
             saved
@@ -142,10 +154,23 @@ class ModelRepositoryImpl @Inject constructor(
                 error("Model file is missing from device storage. Please re-import it.")
             }
             val settings = settingsRepository.getCurrentSettings().inference
-            llamaEngine.loadModel(entity.id, entity.displayName, entity.localFilePath, settings)
-                .getOrThrow()
+            val availBytes = readAvailableRamBytes()
+            llamaEngine.loadModel(
+                modelId = entity.id,
+                modelName = entity.displayName,
+                modelFilePath = entity.localFilePath,
+                settings = settings,
+                availableRamBytes = availBytes
+            ).getOrThrow()
             modelDao.setActiveModel(modelId)
         }
+    }
+
+    private fun readAvailableRamBytes(): Long {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val info = android.app.ActivityManager.MemoryInfo()
+        am.getMemoryInfo(info)
+        return info.availMem
     }
 
     override suspend fun deleteModel(modelId: Long): Result<Unit> = withContext(Dispatchers.IO) {

@@ -67,11 +67,20 @@ class LlamaEngine @Inject constructor() {
     )
     val status: StateFlow<LlmEngineStatus> = _status.asStateFlow()
 
+    data class LowRamLoadPlan(
+        val contextWindow: Int,
+        val batchSize: Int,
+        val threads: Int,
+        val useQ8KvCache: Boolean,
+        val notice: String?
+    )
+
     suspend fun loadModel(
         modelId: Long,
         modelName: String,
         modelFilePath: String,
-        settings: InferenceSettings
+        settings: InferenceSettings,
+        availableRamBytes: Long = Long.MAX_VALUE
     ): Result<NativeModelInfo?> = withContext(nativeDispatcher) {
         if (!isNativeLibraryLoaded) {
             val msg = nativeLoadErrorMessage
@@ -80,17 +89,30 @@ class LlamaEngine @Inject constructor() {
             return@withContext Result.failure(IllegalStateException(msg))
         }
 
+        val plan = planForAvailableRam(settings, availableRamBytes)
         _status.update {
             it.copy(
                 isLoading = true,
+                memoryNotice = plan.notice,
                 lastError = null
             )
         }
 
         runCatching {
-            val ok = nativeLoadModel(modelFilePath, settings.contextWindow, settings.cpuThreads)
+            // Release any previously loaded model and nudge ART before allocating native buffers
+            nativeStopGeneration()
+            nativeUnloadModel()
+            System.gc()
+
+            val ok = nativeLoadModel(
+                modelFilePath,
+                plan.contextWindow,
+                plan.threads,
+                plan.batchSize,
+                plan.useQ8KvCache
+            )
             if (!ok) {
-                error("Failed to load GGUF model at $modelFilePath. Ensure it is a valid quantized model and sufficient RAM is free.")
+                error("Failed to load GGUF model. Close background apps to free RAM or try a smaller Q4_K_M model (0.5B–1B).")
             }
             val info = nativeGetLoadedModelInfo()
             val tmpl = nativeGetLoadedModelTemplate()
@@ -101,6 +123,8 @@ class LlamaEngine @Inject constructor() {
                     activeModelId = modelId,
                     activeModelName = modelName,
                     detectedTemplateName = summarizeTemplate(tmpl, info?.architecture),
+                    effectiveContextWindow = plan.contextWindow,
+                    memoryNotice = plan.notice,
                     lastError = null
                 )
             }
@@ -113,6 +137,7 @@ class LlamaEngine @Inject constructor() {
                     isModelLoaded = false,
                     activeModelId = null,
                     activeModelName = null,
+                    effectiveContextWindow = null,
                     lastError = err.message ?: "Failed to load model"
                 )
             }
@@ -131,7 +156,9 @@ class LlamaEngine @Inject constructor() {
                 isGenerating = false,
                 activeModelId = null,
                 activeModelName = null,
-                detectedTemplateName = null
+                detectedTemplateName = null,
+                effectiveContextWindow = null,
+                memoryNotice = null
             )
         }
     }
@@ -261,7 +288,13 @@ class LlamaEngine @Inject constructor() {
     }
 
     // JNI bindings implemented in app/src/main/cpp/llama_jni.cpp & gguf_inspector.cpp
-    private external fun nativeLoadModel(modelPath: String, nCtx: Int, nThreads: Int): Boolean
+    private external fun nativeLoadModel(
+        modelPath: String,
+        nCtx: Int,
+        nThreads: Int,
+        nBatch: Int,
+        useQ8KvCache: Boolean
+    ): Boolean
     private external fun nativeUnloadModel()
     private external fun nativeClearKvCache(clearData: Boolean)
     private external fun nativeStopGeneration()
@@ -282,6 +315,47 @@ class LlamaEngine @Inject constructor() {
 
     companion object {
         private const val TAG = "LlamaEngine"
+        private const val MB = 1024L * 1024L
+        const val ULTRA_LOW_RAM_THRESHOLD_BYTES = 1200L * MB
+        const val LOW_RAM_THRESHOLD_BYTES = 2200L * MB
+
+        fun planForAvailableRam(settings: InferenceSettings, availableRamBytes: Long): LowRamLoadPlan {
+            val freeMb = availableRamBytes / MB
+            return when {
+                availableRamBytes < ULTRA_LOW_RAM_THRESHOLD_BYTES -> {
+                    val ctx = minOf(settings.contextWindow, 512)
+                    val threads = minOf(settings.cpuThreads, 2)
+                    LowRamLoadPlan(
+                        contextWindow = ctx,
+                        batchSize = 64,
+                        threads = threads,
+                        useQ8KvCache = true,
+                        notice = "Ultra-Low RAM mode (${freeMb} MB free): $ctx ctx, 64 batch, Q8 KV cache, $threads threads"
+                    )
+                }
+                availableRamBytes < LOW_RAM_THRESHOLD_BYTES -> {
+                    val ctx = minOf(settings.contextWindow, 1024)
+                    val threads = minOf(settings.cpuThreads, 3)
+                    LowRamLoadPlan(
+                        contextWindow = ctx,
+                        batchSize = 64,
+                        threads = threads,
+                        useQ8KvCache = true,
+                        notice = "Low-RAM mode (${freeMb} MB free): $ctx ctx, 64 batch, Q8 KV cache, $threads threads"
+                    )
+                }
+                else -> {
+                    LowRamLoadPlan(
+                        contextWindow = settings.contextWindow,
+                        batchSize = 128,
+                        threads = settings.cpuThreads,
+                        useQ8KvCache = true,
+                        notice = "Memory-saver mode: ${settings.contextWindow} ctx, Q8 KV cache, mmap ON"
+                    )
+                }
+            }
+        }
+
         private val isNativeLibraryLoaded: Boolean
         private val nativeLoadErrorMessage: String?
 
