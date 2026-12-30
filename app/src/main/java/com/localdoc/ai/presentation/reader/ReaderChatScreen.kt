@@ -27,13 +27,19 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AddComment
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Book
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Summarize
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -55,6 +61,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
@@ -63,11 +70,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -76,6 +86,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.localdoc.ai.core.storage.ExportManager
 import com.localdoc.ai.core.util.Formatters
 import com.localdoc.ai.domain.model.ChatMessage
+import com.localdoc.ai.domain.model.ChatMode
 import com.localdoc.ai.domain.model.ChatSession
 import com.localdoc.ai.domain.model.CitationSource
 import com.localdoc.ai.domain.model.DocumentItem
@@ -86,7 +97,15 @@ import com.localdoc.ai.presentation.components.CitationBottomSheet
 import com.localdoc.ai.presentation.components.FormatBadge
 import com.localdoc.ai.presentation.components.MarkdownContent
 import com.localdoc.ai.presentation.components.RamMonitorBadge
+import kotlinx.coroutines.launch
 import java.util.Locale
+
+private val GENERAL_STARTER_PROMPTS = listOf(
+    "Explain quantum computing simply",
+    "Write a concise Python CSV parser",
+    "Help me draft a polite email",
+    "Brainstorm 5 weekend project ideas"
+)
 
 @Composable
 fun ReaderChatScreen(
@@ -96,15 +115,21 @@ fun ReaderChatScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
+    val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val exportManager = remember { ExportManager(context) }
 
     var showExportMenu by remember { mutableStateOf(false) }
     var showHistorySheet by remember { mutableStateOf(false) }
+    var sessionPendingRename by remember { mutableStateOf<ChatSession?>(null) }
 
+    val isGeneralMode = state.chatMode == ChatMode.GENERAL
     val config = LocalConfiguration.current
-    val isWideSplit = config.screenWidthDp >= 720 ||
-        config.orientation == Configuration.ORIENTATION_LANDSCAPE && config.screenWidthDp >= 600
+    val isWideSplit = !isGeneralMode && (
+        config.screenWidthDp >= 720 ||
+            (config.orientation == Configuration.ORIENTATION_LANDSCAPE && config.screenWidthDp >= 600)
+        )
 
     LaunchedEffect(state.exportFeedback, state.exportedShareFile) {
         state.exportFeedback?.let { msg ->
@@ -115,6 +140,8 @@ fun ReaderChatScreen(
                 val shareIntent = exportManager.buildShareIntent(file, mime)
                 context.startActivity(android.content.Intent.createChooser(shareIntent, "Share export"))
             }
+        }
+        if (state.exportFeedback != null || state.exportedShareFile != null) {
             viewModel.clearExportFeedback()
         }
     }
@@ -124,6 +151,17 @@ fun ReaderChatScreen(
             citation = citation,
             onDismiss = viewModel::dismissCitation,
             onJumpToPage = viewModel::jumpToPage
+        )
+    }
+
+    sessionPendingRename?.let { target ->
+        RenameSessionDialog(
+            currentTitle = target.title,
+            onConfirm = { newTitle ->
+                viewModel.renameSession(target.id, newTitle)
+                sessionPendingRename = null
+            },
+            onDismiss = { sessionPendingRename = null }
         )
     }
 
@@ -139,9 +177,19 @@ fun ReaderChatScreen(
                 viewModel.startNewSession()
                 showHistorySheet = false
             },
+            onRename = { session ->
+                sessionPendingRename = session
+            },
             onDelete = viewModel::deleteSession,
             onDismiss = { showHistorySheet = false }
         )
+    }
+
+    val handleCopy: (String) -> Unit = { text ->
+        clipboardManager.setText(AnnotatedString(text))
+        coroutineScope.launch {
+            snackbarHostState.showSnackbar("Response copied to clipboard")
+        }
     }
 
     Scaffold(
@@ -156,26 +204,37 @@ fun ReaderChatScreen(
                     }
                 },
                 title = {
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = when (state.documents.size) {
-                                0 -> "Reader & AI Chat"
-                                1 -> state.documents.first().title
-                                else -> "${state.documents.size} Documents"
+                            text = if (isGeneralMode) {
+                                state.activeSession?.title ?: "General Chat"
+                            } else {
+                                when (state.documents.size) {
+                                    0 -> state.activeSession?.title ?: "Document Chat"
+                                    1 -> state.documents.first().title
+                                    else -> "${state.documents.size} Documents"
+                                }
                             },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Text(
-                            text = state.llmStatus.detectedTemplateName?.let { "Template: $it" }
-                                ?: state.llmStatus.activeModelName
-                                ?: "No model loaded",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            ChatModeBadge(isGeneralMode = isGeneralMode)
+                            state.llmStatus.detectedTemplateName?.let { tmpl ->
+                                Text(
+                                    text = tmpl,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 },
                 actions = {
@@ -183,6 +242,9 @@ fun ReaderChatScreen(
                         snapshot = state.ramSnapshot,
                         onClick = onNavigateToModels
                     )
+                    IconButton(onClick = viewModel::startNewSession) {
+                        Icon(Icons.Rounded.AddComment, contentDescription = "New chat")
+                    }
                     IconButton(onClick = { showHistorySheet = true }) {
                         Icon(Icons.Rounded.History, contentDescription = "Chat history")
                     }
@@ -223,7 +285,24 @@ fun ReaderChatScreen(
                 .padding(padding)
                 .imePadding()
         ) {
-            if (isWideSplit) {
+            if (isGeneralMode) {
+                AiChatPane(
+                    isGeneralMode = true,
+                    messages = state.messages,
+                    inputText = state.inputText,
+                    isGenerating = state.isGenerating,
+                    modelLoaded = state.llmStatus.isModelLoaded,
+                    onInputChange = viewModel::onInputChange,
+                    onSend = viewModel::sendQuestion,
+                    onQuickPrompt = viewModel::sendQuickPrompt,
+                    onStop = viewModel::stopGeneration,
+                    onSummaryClick = viewModel::runSummary,
+                    onCitationClick = viewModel::openCitation,
+                    onCopyMessage = handleCopy,
+                    onNavigateToModels = onNavigateToModels,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else if (isWideSplit) {
                 Row(modifier = Modifier.fillMaxSize()) {
                     DocumentReaderPane(
                         documents = state.documents,
@@ -238,15 +317,18 @@ fun ReaderChatScreen(
                     )
                     VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     AiChatPane(
+                        isGeneralMode = false,
                         messages = state.messages,
                         inputText = state.inputText,
                         isGenerating = state.isGenerating,
                         modelLoaded = state.llmStatus.isModelLoaded,
                         onInputChange = viewModel::onInputChange,
                         onSend = viewModel::sendQuestion,
+                        onQuickPrompt = viewModel::sendQuickPrompt,
                         onStop = viewModel::stopGeneration,
                         onSummaryClick = viewModel::runSummary,
                         onCitationClick = viewModel::openCitation,
+                        onCopyMessage = handleCopy,
                         onNavigateToModels = onNavigateToModels,
                         modifier = Modifier
                             .weight(0.54f)
@@ -281,20 +363,63 @@ fun ReaderChatScreen(
                     )
                 } else {
                     AiChatPane(
+                        isGeneralMode = false,
                         messages = state.messages,
                         inputText = state.inputText,
                         isGenerating = state.isGenerating,
                         modelLoaded = state.llmStatus.isModelLoaded,
                         onInputChange = viewModel::onInputChange,
                         onSend = viewModel::sendQuestion,
+                        onQuickPrompt = viewModel::sendQuickPrompt,
                         onStop = viewModel::stopGeneration,
                         onSummaryClick = viewModel::runSummary,
                         onCitationClick = viewModel::openCitation,
+                        onCopyMessage = handleCopy,
                         onNavigateToModels = onNavigateToModels,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ChatModeBadge(isGeneralMode: Boolean) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = if (isGeneralMode) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.primaryContainer
+        }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Icon(
+                imageVector = if (isGeneralMode) Icons.Rounded.Forum else Icons.Rounded.Book,
+                contentDescription = null,
+                tint = if (isGeneralMode) {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                },
+                modifier = Modifier.size(11.dp)
+            )
+            Text(
+                text = if (isGeneralMode) "General Chat (Offline AI)" else "Document Chat",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isGeneralMode) {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                },
+                maxLines = 1
+            )
         }
     }
 }
@@ -410,15 +535,18 @@ private fun DocumentReaderPane(
 
 @Composable
 private fun AiChatPane(
+    isGeneralMode: Boolean,
     messages: List<ChatMessage>,
     inputText: String,
     isGenerating: Boolean,
     modelLoaded: Boolean,
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
+    onQuickPrompt: (String) -> Unit,
     onStop: () -> Unit,
     onSummaryClick: (SummaryMode) -> Unit,
     onCitationClick: (CitationSource) -> Unit,
+    onCopyMessage: (String) -> Unit,
     onNavigateToModels: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -431,27 +559,29 @@ private fun AiChatPane(
     }
 
     Column(modifier = modifier) {
-        // Multi-mode one-tap Map-Reduce summarization chips
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(SummaryMode.entries) { mode ->
-                AssistChip(
-                    onClick = { onSummaryClick(mode) },
-                    enabled = !isGenerating,
-                    label = { Text(mode.shortLabel) },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Rounded.Summarize,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                )
+        // Multi-mode one-tap Map-Reduce summarization chips only in Document RAG mode
+        if (!isGeneralMode) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(SummaryMode.entries) { mode ->
+                    AssistChip(
+                        onClick = { onSummaryClick(mode) },
+                        enabled = !isGenerating,
+                        label = { Text(mode.shortLabel) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.Summarize,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    )
+                }
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
         LazyColumn(
             state = listState,
@@ -468,29 +598,61 @@ private fun AiChatPane(
                             .fillMaxWidth()
                             .padding(vertical = 28.dp, horizontal = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Icon(
-                            Icons.Rounded.AutoAwesome,
+                            imageVector = if (isGeneralMode) Icons.Rounded.Forum else Icons.Rounded.AutoAwesome,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(40.dp)
+                            modifier = Modifier.size(44.dp)
                         )
                         Text(
-                            text = "Ask anything about your documents",
+                            text = if (isGeneralMode) {
+                                "Ask anything — 100% offline"
+                            } else {
+                                "Ask anything about your documents"
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Responses stream token-by-token on device with clickable [Page X] / [Chapter Y] citations, tables, and Markdown.",
+                            text = if (isGeneralMode) {
+                                "Multi-turn conversations run privately on your device using your active .gguf model with Markdown, tables, and code blocks."
+                            } else {
+                                "Responses stream token-by-token on device with clickable [Page X] / [Chapter Y] citations, tables, and Markdown."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+
                         if (!modelLoaded) {
-                            AssistChip(
-                                onClick = onNavigateToModels,
-                                label = { Text("Load a .gguf model first") }
-                            )
+                            Button(onClick = onNavigateToModels) {
+                                Icon(Icons.Rounded.Memory, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Open Model Manager")
+                            }
+                        } else if (isGeneralMode) {
+                            Spacer(Modifier.height(4.dp))
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                GENERAL_STARTER_PROMPTS.forEach { suggestion ->
+                                    Surface(
+                                        onClick = { onQuickPrompt(suggestion) },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = suggestion,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -499,8 +661,43 @@ private fun AiChatPane(
             items(messages, key = { it.id }) { msg ->
                 ChatMessageBubble(
                     message = msg,
-                    onCitationClick = onCitationClick
+                    isGeneralMode = isGeneralMode,
+                    onCitationClick = onCitationClick,
+                    onCopyClick = onCopyMessage
                 )
+            }
+        }
+
+        // Persistent one-tap banner above composer when messages exist but no model is loaded
+        if (!modelLoaded && messages.isNotEmpty()) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.Memory,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "No .gguf model loaded",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = onNavigateToModels) {
+                        Text("Load Model")
+                    }
+                }
             }
         }
 
@@ -519,7 +716,11 @@ private fun AiChatPane(
                 OutlinedTextField(
                     value = inputText,
                     onValueChange = onInputChange,
-                    placeholder = { Text("Ask a question with citations…") },
+                    placeholder = {
+                        Text(
+                            if (isGeneralMode) "Message offline AI…" else "Ask a question with citations…"
+                        )
+                    },
                     maxLines = 4,
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.weight(1f)
@@ -552,7 +753,9 @@ private fun AiChatPane(
 @Composable
 private fun ChatMessageBubble(
     message: ChatMessage,
-    onCitationClick: (CitationSource) -> Unit
+    isGeneralMode: Boolean,
+    onCitationClick: (CitationSource) -> Unit,
+    onCopyClick: (String) -> Unit
 ) {
     val isUser = message.role == MessageRole.USER
 
@@ -592,7 +795,10 @@ private fun ChatMessageBubble(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                            Text("Searching context & thinking…", style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                if (isGeneralMode) "Thinking…" else "Searching context & thinking…",
+                                style = MaterialTheme.typography.bodySmall
+                            )
                         }
                     } else {
                         MarkdownContent(
@@ -602,7 +808,7 @@ private fun ChatMessageBubble(
                         )
                     }
 
-                    // Clickable source chips beneath assistant answer
+                    // Clickable source chips beneath assistant answer (Document RAG mode)
                     if (message.citations.isNotEmpty() && !message.isStreaming) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(message.citations) { cit ->
@@ -622,12 +828,35 @@ private fun ChatMessageBubble(
                         }
                     }
 
-                    if (message.tokensPerSecond > 0f && !message.isStreaming) {
-                        Text(
-                            text = "${String.format(Locale.US, "%.1f", message.tokensPerSecond)} tok/s • ${Formatters.formatDateTime(message.createdAt)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    // Metadata + Copy response action bar
+                    if (!message.isStreaming && message.content.isNotBlank()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = buildString {
+                                    if (message.tokensPerSecond > 0f) {
+                                        append("${String.format(Locale.US, "%.1f", message.tokensPerSecond)} tok/s • ")
+                                    }
+                                    append(Formatters.formatDateTime(message.createdAt))
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            IconButton(
+                                onClick = { onCopyClick(message.content) },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentCopy,
+                                    contentDescription = "Copy response",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -636,11 +865,47 @@ private fun ChatMessageBubble(
 }
 
 @Composable
+private fun RenameSessionDialog(
+    currentTitle: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var draft by remember(currentTitle) { mutableStateOf(currentTitle) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Rename Chat") },
+        text = {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                singleLine = true,
+                label = { Text("Chat title") },
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(draft) },
+                enabled = draft.isNotBlank()
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+@Composable
 private fun ChatHistorySheet(
     sessions: List<ChatSession>,
     activeSessionId: Long?,
     onSelect: (ChatSession) -> Unit,
     onNewChat: () -> Unit,
+    onRename: (ChatSession) -> Unit,
     onDelete: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -678,7 +943,7 @@ private fun ChatHistorySheet(
             } else {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.height(320.dp)
+                    modifier = Modifier.height(340.dp)
                 ) {
                     items(sessions, key = { it.id }) { session ->
                         val isActive = session.id == activeSessionId
@@ -697,14 +962,38 @@ private fun ChatHistorySheet(
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        session.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(4.dp),
+                                            color = if (session.isGeneralChat) {
+                                                MaterialTheme.colorScheme.secondaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.primaryContainer
+                                            }
+                                        ) {
+                                            Text(
+                                                text = if (session.isGeneralChat) "General" else "Docs",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (session.isGeneralChat) {
+                                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                                },
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                        Text(
+                                            session.title,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                     Text(
                                         "${session.documentTitlesSummary} • ${Formatters.formatRelativeAge(session.updatedAt)}",
                                         style = MaterialTheme.typography.labelSmall,
@@ -714,6 +1003,9 @@ private fun ChatHistorySheet(
                                     )
                                 }
                                 Spacer(Modifier.width(4.dp))
+                                IconButton(onClick = { onRename(session) }, modifier = Modifier.size(30.dp)) {
+                                    Icon(Icons.Rounded.Edit, contentDescription = "Rename chat", modifier = Modifier.size(16.dp))
+                                }
                                 IconButton(onClick = { onDelete(session.id) }, modifier = Modifier.size(30.dp)) {
                                     Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete chat", modifier = Modifier.size(18.dp))
                                 }

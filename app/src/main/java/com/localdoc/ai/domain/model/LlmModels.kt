@@ -48,6 +48,11 @@ enum class MessageRole(val wireName: String) {
     ASSISTANT("assistant")
 }
 
+enum class ChatMode {
+    GENERAL,
+    DOCUMENT_RAG
+}
+
 data class ChatSession(
     val id: Long = 0,
     val title: String,
@@ -55,7 +60,10 @@ data class ChatSession(
     val documentTitlesSummary: String,
     val createdAt: Long,
     val updatedAt: Long
-)
+) {
+    val isGeneralChat: Boolean
+        get() = documentIds.isEmpty()
+}
 
 data class ChatMessage(
     val id: Long = 0,

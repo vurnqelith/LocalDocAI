@@ -7,6 +7,7 @@ import com.localdoc.ai.core.memory.MemoryMonitor
 import com.localdoc.ai.core.storage.ExportManager
 import com.localdoc.ai.data.llm.LlamaEngine
 import com.localdoc.ai.domain.model.ChatMessage
+import com.localdoc.ai.domain.model.ChatMode
 import com.localdoc.ai.domain.model.ChatSession
 import com.localdoc.ai.domain.model.CitationSource
 import com.localdoc.ai.domain.model.DocumentItem
@@ -31,6 +32,7 @@ import java.io.File
 import javax.inject.Inject
 
 data class ReaderChatUiState(
+    val chatMode: ChatMode = ChatMode.DOCUMENT_RAG,
     val documents: List<DocumentItem> = emptyList(),
     val activeReaderDocumentId: Long? = null,
     val pages: List<DocumentPage> = emptyList(),
@@ -62,12 +64,21 @@ class ReaderChatViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val rawDocIds: String = savedStateHandle.get<String>("docIds").orEmpty()
-    private val documentIds: List<Long> = rawDocIds
+    private val routeDocIds: List<Long> = rawDocIds
         .split(",")
         .mapNotNull { it.trim().toLongOrNull() }
         .distinct()
 
-    private val _uiState = MutableStateFlow(ReaderChatUiState())
+    private val initialMode: ChatMode = run {
+        val rawMode = savedStateHandle.get<String>("mode")
+        val parsed = rawMode?.let { runCatching { ChatMode.valueOf(it) }.getOrNull() }
+        when {
+            parsed == ChatMode.GENERAL || routeDocIds.isEmpty() -> ChatMode.GENERAL
+            else -> ChatMode.DOCUMENT_RAG
+        }
+    }
+
+    private val _uiState = MutableStateFlow(ReaderChatUiState(chatMode = initialMode))
     val uiState: StateFlow<ReaderChatUiState> = _uiState.asStateFlow()
 
     private var messagesJob: Job? = null
@@ -87,43 +98,75 @@ class ReaderChatViewModel @Inject constructor(
         }
         viewModelScope.launch {
             chatRepository.observeSessions().collect { sessions ->
-                _uiState.update { it.copy(allSessions = sessions) }
+                _uiState.update { state ->
+                    val refreshedActive = state.activeSession?.let { active ->
+                        sessions.firstOrNull { it.id == active.id } ?: active
+                    }
+                    state.copy(allSessions = sessions, activeSession = refreshedActive)
+                }
             }
         }
-        initializeDocumentsAndSession()
+        initializeSession()
     }
 
-    private fun initializeDocumentsAndSession() {
+    private fun initializeSession() {
         viewModelScope.launch {
-            val docs = documentRepository.getDocumentsByIds(documentIds)
-            docs.forEach { documentRepository.touchLastOpened(it.id) }
-            val firstDocId = docs.firstOrNull()?.id
-            val summaryTitle = when (docs.size) {
-                0 -> "Document Chat"
-                1 -> docs.first().title
-                else -> "${docs.size} Documents (${docs.first().title}…)"
-            }
-            val docsSummary = docs.joinToString(", ") { it.title }.ifBlank { "No document" }
-
-            val session = chatRepository.getOrCreateSessionForDocuments(
-                documentIds = documentIds,
-                title = summaryTitle,
-                docsSummary = docsSummary
-            )
-
-            _uiState.update {
-                it.copy(
-                    documents = docs,
-                    activeReaderDocumentId = firstDocId,
-                    activeSession = session
+            if (initialMode == ChatMode.GENERAL) {
+                val session = chatRepository.getOrCreateSessionForDocuments(
+                    documentIds = emptyList(),
+                    title = DEFAULT_GENERAL_CHAT_TITLE,
+                    docsSummary = GENERAL_CHAT_SUMMARY
                 )
+                _uiState.update {
+                    it.copy(
+                        chatMode = ChatMode.GENERAL,
+                        documents = emptyList(),
+                        activeReaderDocumentId = null,
+                        pages = emptyList(),
+                        activeSession = session,
+                        selectedTabIndex = 1
+                    )
+                }
+                observeMessagesForSession(session.id)
+            } else {
+                loadDocumentSession(routeDocIds)
             }
-
-            if (firstDocId != null) {
-                observePagesForDocument(firstDocId)
-            }
-            observeMessagesForSession(session.id)
         }
+    }
+
+    private suspend fun loadDocumentSession(docIds: List<Long>) {
+        val docs = documentRepository.getDocumentsByIds(docIds)
+        docs.forEach { documentRepository.touchLastOpened(it.id) }
+        val firstDocId = docs.firstOrNull()?.id
+        val summaryTitle = when (docs.size) {
+            0 -> "Document Chat"
+            1 -> docs.first().title
+            else -> "${docs.size} Documents (${docs.first().title}…)"
+        }
+        val docsSummary = docs.joinToString(", ") { it.title }.ifBlank { "No document" }
+
+        val session = chatRepository.getOrCreateSessionForDocuments(
+            documentIds = docIds,
+            title = summaryTitle,
+            docsSummary = docsSummary
+        )
+
+        _uiState.update {
+            it.copy(
+                chatMode = ChatMode.DOCUMENT_RAG,
+                documents = docs,
+                activeReaderDocumentId = firstDocId,
+                activeSession = session
+            )
+        }
+
+        if (firstDocId != null) {
+            observePagesForDocument(firstDocId)
+        } else {
+            pagesJob?.cancel()
+            _uiState.update { it.copy(pages = emptyList()) }
+        }
+        observeMessagesForSession(session.id)
     }
 
     private fun observePagesForDocument(documentId: Long) {
@@ -157,6 +200,12 @@ class ReaderChatViewModel @Inject constructor(
         _uiState.update { it.copy(inputText = text) }
     }
 
+    fun sendQuickPrompt(prompt: String) {
+        if (_uiState.value.isGenerating) return
+        _uiState.update { it.copy(inputText = prompt) }
+        sendQuestion()
+    }
+
     fun openCitation(citation: CitationSource) {
         _uiState.update { it.copy(activeCitation = citation) }
     }
@@ -177,23 +226,95 @@ class ReaderChatViewModel @Inject constructor(
     }
 
     fun startNewSession() {
+        if (_uiState.value.isGenerating) {
+            stopGeneration()
+        }
         viewModelScope.launch {
-            val docs = _uiState.value.documents
-            val title = if (docs.size == 1) {
-                "${docs.first().title} • New Chat"
+            val state = _uiState.value
+            val session = if (state.chatMode == ChatMode.GENERAL) {
+                chatRepository.createSession(
+                    documentIds = emptyList(),
+                    title = DEFAULT_GENERAL_CHAT_TITLE,
+                    docsSummary = GENERAL_CHAT_SUMMARY
+                )
             } else {
-                "Multi-Doc Chat (${docs.size})"
+                val docs = state.documents
+                val docIds = state.activeSession?.documentIds?.takeIf { it.isNotEmpty() } ?: routeDocIds
+                val title = when (docs.size) {
+                    1 -> "${docs.first().title} • New Chat"
+                    else -> "Multi-Doc Chat (${docs.size})"
+                }
+                val summary = docs.joinToString(", ") { it.title }.ifBlank { "Document Chat" }
+                chatRepository.createSession(docIds, title, summary)
             }
-            val summary = docs.joinToString(", ") { it.title }
-            val session = chatRepository.createSession(documentIds, title, summary)
-            _uiState.update { it.copy(activeSession = session) }
+            _uiState.update {
+                it.copy(
+                    activeSession = session,
+                    inputText = "",
+                    messages = emptyList(),
+                    selectedTabIndex = 1
+                )
+            }
             observeMessagesForSession(session.id)
         }
     }
 
     fun openSession(session: ChatSession) {
-        _uiState.update { it.copy(activeSession = session) }
-        observeMessagesForSession(session.id)
+        if (_uiState.value.isGenerating) {
+            stopGeneration()
+        }
+        viewModelScope.launch {
+            if (session.isGeneralChat) {
+                pagesJob?.cancel()
+                _uiState.update {
+                    it.copy(
+                        chatMode = ChatMode.GENERAL,
+                        documents = emptyList(),
+                        activeReaderDocumentId = null,
+                        pages = emptyList(),
+                        activeSession = session,
+                        selectedTabIndex = 1
+                    )
+                }
+            } else {
+                val docs = documentRepository.getDocumentsByIds(session.documentIds)
+                val firstDocId = docs.firstOrNull()?.id
+                _uiState.update {
+                    it.copy(
+                        chatMode = ChatMode.DOCUMENT_RAG,
+                        documents = docs,
+                        activeReaderDocumentId = firstDocId,
+                        activeSession = session
+                    )
+                }
+                if (firstDocId != null) {
+                    observePagesForDocument(firstDocId)
+                } else {
+                    pagesJob?.cancel()
+                    _uiState.update { it.copy(pages = emptyList()) }
+                }
+            }
+            observeMessagesForSession(session.id)
+        }
+    }
+
+    fun renameSession(sessionId: Long, newTitle: String) {
+        val cleaned = newTitle.trim()
+        if (cleaned.isEmpty()) return
+        viewModelScope.launch {
+            chatRepository.renameSession(sessionId, cleaned)
+            _uiState.update { state ->
+                val updatedActive = if (state.activeSession?.id == sessionId) {
+                    state.activeSession.copy(title = cleaned)
+                } else {
+                    state.activeSession
+                }
+                state.copy(
+                    activeSession = updatedActive,
+                    exportFeedback = "Chat renamed to \"$cleaned\""
+                )
+            }
+        }
     }
 
     fun deleteSession(sessionId: Long) {
@@ -211,11 +332,29 @@ class ReaderChatViewModel @Inject constructor(
         val session = _uiState.value.activeSession ?: return
         if (question.isEmpty() || _uiState.value.isGenerating) return
 
+        val mode = _uiState.value.chatMode
         _uiState.update { it.copy(inputText = "", isGenerating = true) }
 
         generationJob = viewModelScope.launch {
             val historySnapshot = _uiState.value.messages
-            val activeDocIds = session.documentIds.ifEmpty { documentIds }
+            val activeDocIds = if (mode == ChatMode.GENERAL) {
+                emptyList()
+            } else {
+                session.documentIds.ifEmpty { routeDocIds }
+            }
+
+            // Auto-title fresh general chats from the user's first message
+            if (mode == ChatMode.GENERAL && session.title == DEFAULT_GENERAL_CHAT_TITLE && historySnapshot.isEmpty()) {
+                val autoTitle = deriveSessionTitle(question)
+                chatRepository.renameSession(session.id, autoTitle)
+                _uiState.update { state ->
+                    if (state.activeSession?.id == session.id) {
+                        state.copy(activeSession = state.activeSession.copy(title = autoTitle))
+                    } else {
+                        state
+                    }
+                }
+            }
 
             chatRepository.insertMessage(session.id, MessageRole.USER, question)
             val assistantMsgId = chatRepository.insertMessage(
@@ -231,7 +370,13 @@ class ReaderChatViewModel @Inject constructor(
             var latestTps = 0f
 
             try {
-                ragQueryUseCase.execute(question, activeDocIds, historySnapshot, settings).collect { update ->
+                ragQueryUseCase.executeForMode(
+                    mode = mode,
+                    question = question,
+                    documentIds = activeDocIds,
+                    recentHistory = historySnapshot,
+                    settings = settings
+                ).collect { update ->
                     latestCitations = update.citations
                     latestTps = update.tokensPerSecond
                     latestContent = when {
@@ -264,12 +409,12 @@ class ReaderChatViewModel @Inject constructor(
 
     fun runSummary(mode: SummaryMode) {
         val session = _uiState.value.activeSession ?: return
-        if (_uiState.value.isGenerating) return
+        if (_uiState.value.isGenerating || _uiState.value.chatMode == ChatMode.GENERAL) return
 
         _uiState.update { it.copy(isGenerating = true, selectedTabIndex = 1) }
 
         generationJob = viewModelScope.launch {
-            val activeDocIds = session.documentIds.ifEmpty { documentIds }
+            val activeDocIds = session.documentIds.ifEmpty { routeDocIds }
             chatRepository.insertMessage(session.id, MessageRole.USER, "Generate ${mode.label}")
             val assistantMsgId = chatRepository.insertMessage(
                 sessionId = session.id,
@@ -361,5 +506,15 @@ class ReaderChatViewModel @Inject constructor(
 
     fun clearExportFeedback() {
         _uiState.update { it.copy(exportFeedback = null, exportedShareFile = null) }
+    }
+
+    companion object {
+        const val DEFAULT_GENERAL_CHAT_TITLE = "New General Chat"
+        const val GENERAL_CHAT_SUMMARY = "General Chat (Offline AI)"
+
+        fun deriveSessionTitle(firstQuestion: String): String {
+            val singleLine = firstQuestion.replace(Regex("\\s+"), " ").trim()
+            return if (singleLine.length <= 42) singleLine else singleLine.take(41).trimEnd() + "…"
+        }
     }
 }

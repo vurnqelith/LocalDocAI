@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -45,6 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -95,6 +97,7 @@ private val SUPPORTED_DOC_MIME_TYPES = arrayOf(
 
 @Composable
 fun LibraryScreen(
+    onOpenGeneralChat: () -> Unit,
     onOpenDocumentsChat: (List<Long>) -> Unit,
     onNavigateToModels: () -> Unit,
     viewModel: LibraryViewModel = hiltViewModel()
@@ -195,11 +198,23 @@ fun LibraryScreen(
                     text = { Text("Chat (${state.selectedDocIdsForChat.size})") }
                 )
             } else {
-                ExtendedFloatingActionButton(
-                    onClick = { documentPickerLauncher.launch(SUPPORTED_DOC_MIME_TYPES) },
-                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                    text = { Text("Import") }
-                )
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    ExtendedFloatingActionButton(
+                        onClick = onOpenGeneralChat,
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        icon = { Icon(Icons.Rounded.Forum, contentDescription = null) },
+                        text = { Text("General Chat") }
+                    )
+                    ExtendedFloatingActionButton(
+                        onClick = { documentPickerLauncher.launch(SUPPORTED_DOC_MIME_TYPES) },
+                        icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                        text = { Text("Import") }
+                    )
+                }
             }
         }
     ) { padding ->
@@ -319,7 +334,8 @@ fun LibraryScreen(
             if (state.filteredDocuments.isEmpty()) {
                 EmptyLibraryPlaceholder(
                     hasAnyDocs = state.documents.isNotEmpty(),
-                    onImportClick = { documentPickerLauncher.launch(SUPPORTED_DOC_MIME_TYPES) }
+                    onImportClick = { documentPickerLauncher.launch(SUPPORTED_DOC_MIME_TYPES) },
+                    onGeneralChatClick = onOpenGeneralChat
                 )
             } else {
                 LazyColumn(
@@ -328,7 +344,7 @@ fun LibraryScreen(
                         start = 16.dp,
                         end = 16.dp,
                         top = 6.dp,
-                        bottom = 96.dp
+                        bottom = 156.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -550,7 +566,8 @@ private fun DocumentCard(
 @Composable
 private fun EmptyLibraryPlaceholder(
     hasAnyDocs: Boolean,
-    onImportClick: () -> Unit
+    onImportClick: () -> Unit,
+    onGeneralChatClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -577,7 +594,7 @@ private fun EmptyLibraryPlaceholder(
                 text = if (hasAnyDocs) {
                     "Try clearing your search query or selecting a different format filter."
                 } else {
-                    "Import PDF (including scanned OCR), EPUB, DOCX, TXT, Markdown, CSV, or HTML files to summarize and chat completely offline."
+                    "Import PDF (including scanned OCR), EPUB, DOCX, TXT, Markdown, CSV, or HTML files — or jump straight into General Chat offline."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -588,6 +605,11 @@ private fun EmptyLibraryPlaceholder(
                     Icon(Icons.Rounded.Add, contentDescription = null)
                     Spacer(Modifier.size(6.dp))
                     Text("Import Document or E-Book")
+                }
+                OutlinedButton(onClick = onGeneralChatClick) {
+                    Icon(Icons.Rounded.Forum, contentDescription = null)
+                    Spacer(Modifier.size(6.dp))
+                    Text("Start General Chat")
                 }
             }
         }

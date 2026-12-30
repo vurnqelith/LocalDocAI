@@ -23,6 +23,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.localdoc.ai.domain.model.ChatMode
 import com.localdoc.ai.presentation.library.LibraryScreen
 import com.localdoc.ai.presentation.models.ModelManagerScreen
 import com.localdoc.ai.presentation.reader.ReaderChatScreen
@@ -32,8 +33,10 @@ sealed class Route(val route: String) {
     data object Library : Route("library")
     data object Models : Route("models")
     data object Settings : Route("settings")
-    data object ReaderChat : Route("reader_chat/{docIds}") {
-        fun create(docIds: List<Long>): String = "reader_chat/${docIds.joinToString(",")}"
+    data object ReaderChat : Route("reader_chat?mode={mode}&docIds={docIds}") {
+        fun general(): String = "reader_chat?mode=${ChatMode.GENERAL.name}&docIds="
+        fun forDocuments(docIds: List<Long>): String =
+            "reader_chat?mode=${ChatMode.DOCUMENT_RAG.name}&docIds=${docIds.joinToString(",")}"
     }
 }
 
@@ -90,9 +93,12 @@ fun LocalDocNavHost() {
             ) {
                 composable(Route.Library.route) {
                     LibraryScreen(
+                        onOpenGeneralChat = {
+                            navController.navigate(Route.ReaderChat.general())
+                        },
                         onOpenDocumentsChat = { docIds ->
                             if (docIds.isNotEmpty()) {
-                                navController.navigate(Route.ReaderChat.create(docIds))
+                                navController.navigate(Route.ReaderChat.forDocuments(docIds))
                             }
                         },
                         onNavigateToModels = {
@@ -117,7 +123,16 @@ fun LocalDocNavHost() {
 
                 composable(
                     route = Route.ReaderChat.route,
-                    arguments = listOf(navArgument("docIds") { type = NavType.StringType })
+                    arguments = listOf(
+                        navArgument("mode") {
+                            type = NavType.StringType
+                            defaultValue = ChatMode.GENERAL.name
+                        },
+                        navArgument("docIds") {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        }
+                    )
                 ) {
                     ReaderChatScreen(
                         onBack = { navController.popBackStack() },

@@ -27,6 +27,10 @@ data class InferenceSettings(
             "You are LocalDoc AI, an offline document assistant. Answer clearly, accurately, and concisely using ONLY the provided document excerpts. " +
                 "Always cite sources inline using [Page X] or [Chapter Y] matching the excerpt labels. " +
                 "If the excerpts do not contain the answer, say so honestly instead of guessing."
+        const val DEFAULT_GENERAL_SYSTEM_PROMPT =
+            "You are LocalDoc AI, a friendly, helpful, and knowledgeable offline AI assistant running privately on the user's device. " +
+                "Explain things clearly in plain, everyday language. Use Markdown formatting (headings, bullet points, tables, or fenced code blocks) when it improves readability. " +
+                "Be honest if you are unsure about something."
     }
 }
 

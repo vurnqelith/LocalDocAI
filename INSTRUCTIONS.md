@@ -82,6 +82,10 @@ To upgrade to neural semantic vector search using **ONNX Runtime Mobile**:
 
 ## 5. Using LocalDoc AI
 
+- **General Chat (No Files)**
+  - Tap **General Chat** right from the **Library** screen (or **Start General Chat** when your library is empty) to ask everyday questions offline without importing any documents.
+  - Multi-turn conversations use a dedicated helpful assistant prompt with a sliding context window capped safely within the configured token limit.
+  - Past General Chats are saved in Room history alongside Document Chats, with **Rename**, **Delete**, **Copy**, **New Chat**, and **Markdown/PDF export**.
 - **Library Screen**
   - Tap **Import** to add `.pdf` (digital or scanned), `.epub`, `.docx`, `.txt`, `.md`, `.csv`, or `.html` files.
   - Indexing runs in the background via `WorkManager` with a foreground notification, progress bar, and **Cancel** button.
