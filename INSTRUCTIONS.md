@@ -4,9 +4,15 @@
 
 - **Zero cloud LLMs, zero API keys, zero ads, zero subscriptions**
 - **Offline by default:** `Online Web Tools` is strictly **OFF by default** in Settings. Zero network sockets are opened unless you turn it ON.
-- **Minimum Android version:** Android 8.0 (API 26) | **Target SDK:** 34 | **Version:** `1.3.0`
+- **Minimum Android version:** Android 8.0 (API 26) | **Target SDK:** 34 | **Version:** `1.4.0`
+- **Native Engine:** `llama.cpp` **`b13843`** (Dec 2026) — supports **Qwen3, Qwen3.5, Gemma 3/4, SmolLM3, Llama 3.2/4, LFM2/2.5, Phi-3/4, Mistral, MiniCPM**, and more.
 
-### What's New in v1.3.0
+### What's New in v1.4.0
+- **Upgraded `llama.cpp` Engine (`b4920` → `b13843`):** Run modern compact models like **`Qwen3-0.6B` (~397 MB)**, **`Qwen3.5-0.8B`**, **`SmolLM3`**, **`LFM2.5`**, and **`Gemma 4`** right inside LocalDoc AI.
+- **Future-Proof One-Click Rebuilds:** When a brand-new GGUF architecture releases in the future, open **GitHub → Actions → Build Android APK (with llama.cpp) → Run workflow**, type the new `llama.cpp` tag (e.g., `b14500` or `master`) in **`llama_cpp_ref`**, and click **Run workflow** — no coding needed.
+- **Labeled GitHub Releases:** Download ready-to-install APKs straight from the **Releases** tab.
+
+### Features from v1.3.0
 - **Opt-In Online Web Tools (OFF by default):** Enable **Settings → Internet & Agentic Tools → Online Web Tools** for free **DuckDuckGo / Wikipedia search** and **public webpage reading** (no API keys required, SSRF-protected). Turn it OFF anytime to stay 100% offline.
 - **Agentic Tools in General Chat:** Built-in local tools (**Calculator**, **Current Date & Time**, **List Library**, **Search Library**) plus optional **Web Search** and **Read Webpage** when online tools are enabled, with fast-path shortcuts for math, time, and URLs.
 - **Safe Phone Folder Organizer:** Tap the folder-move icon in the Library top bar (or in Settings) to pick any folder via Android's Storage Access Framework (`OpenDocumentTree`), preview proposed subfolders, optionally ask your local `.gguf` model to refine names, confirm before moving, and **Undo** anytime. Nothing is ever deleted and no broad storage permission is required.
@@ -15,13 +21,8 @@
 
 ## 1. Fastest Way to Get the Ready-to-Install APK (No Coding Needed)
 
-This repository includes a GitHub Actions workflow (`.github/workflows/android-build.yml`) that compiles the app **with the native `llama.cpp` engine (`liblocaldoc_llama.so`)** and runs all unit tests automatically.
-
-1. Open the repository on GitHub and click the **Actions** tab.
-2. Select the latest successful **Build Android APK (with llama.cpp)** run.
-3. Under **Artifacts**, download **`LocalDocAI-debug-apk`**.
-4. Unzip the downloaded file on your Android phone to get `app-debug.apk`.
-5. Tap `app-debug.apk` to install it (enable **Install unknown apps** for your file manager/browser if prompted).
+- **Recommended:** Open the repository's **Releases** page on GitHub and download `LocalDocAI-v1.4.0-debug.apk` directly.
+- **Latest CI build / Future `llama.cpp` upgrades:** Open **Actions → Build Android APK (with llama.cpp)**, download **`LocalDocAI-debug-apk`** from **Artifacts**, unzip it, and tap `app-debug.apk` (enable **Install unknown apps** if prompted).
 
 ---
 

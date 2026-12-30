@@ -21,8 +21,8 @@ android {
         applicationId = "com.localdoc.ai"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.3.0"
+        versionCode = 3
+        versionName = "1.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -47,9 +47,15 @@ android {
                         "-DGGML_OPENMP=OFF",
                         "-DGGML_LLAMAFILE=OFF",
                         "-DGGML_NATIVE=OFF",
+                        "-DLLAMA_BUILD_COMMON=OFF",
                         "-DLLAMA_BUILD_TESTS=OFF",
+                        "-DLLAMA_BUILD_TOOLS=OFF",
                         "-DLLAMA_BUILD_EXAMPLES=OFF",
                         "-DLLAMA_BUILD_SERVER=OFF",
+                        "-DLLAMA_BUILD_APP=OFF",
+                        "-DLLAMA_BUILD_UI=OFF",
+                        "-DLLAMA_CONNECT=OFF",
+                        "-DLLAMA_OPENSSL=OFF",
                         "-DFETCH_LLAMA_CPP=${if (fetchLlamaCpp) "ON" else "OFF"}"
                     )
                 }

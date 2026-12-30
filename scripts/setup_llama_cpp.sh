@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Clones llama.cpp at a pinned, tested release tag for building liblocaldoc_llama.so.
-LLAMA_TAG="${LLAMA_TAG:-b4920}"
+LLAMA_TAG="${LLAMA_TAG:-b13843}"
 TARGET_DIR="$(cd "$(dirname "$0")/.." && pwd)/app/src/main/cpp/llama.cpp"
 
 if [ -d "$TARGET_DIR/.git" ]; then

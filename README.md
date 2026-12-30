@@ -3,16 +3,16 @@
 100% offline-first Android Document & E-Book AI Assistant built with **Kotlin**, **Jetpack Compose (Material 3)**, **Clean Architecture (MVVM)**, **Room**, **WorkManager**, **PdfBox-Android**, **Google ML Kit Offline OCR**, **ONNX Runtime Mobile**, and **llama.cpp (JNI/NDK)** — strictly engineered for devices with **6GB RAM**.
 
 - Zero cloud LLMs, zero API keys, zero billing/paywalls. **Offline by default**: `Online Web Tools` is strictly **OFF** in Settings unless you turn it on (zero network sockets opened while OFF).
-- Target SDK: `34` | Min SDK: `26` | `android:largeHeap="true"` | Version: `1.3.0`.
+- Target SDK: `34` | Min SDK: `26` | `android:largeHeap="true"` | Version: `1.4.0`.
 - Includes built-in **Agentic Tools** (Calculator, Date/Time, Library Search, List Docs + optional free DuckDuckGo/Wikipedia Search & Webpage Reader) and a **Safe Phone Folder Organizer** (`OpenDocumentTree` with Preview → Confirm → Undo).
 
 ## Enabling the Native `llama.cpp` Engine
 
-To compile `liblocaldoc_llama.so` (configured with `use_mmap = true`, `use_mlock = false`, automatic `llama_model_chat_template` detection, UTF-8 safe token streaming, and KV cache clearing):
+To compile `liblocaldoc_llama.so` (configured with `LLAMA_LOAD_MODE_MMAP`, automatic `llama_model_chat_template` detection, UTF-8 safe token streaming, `Q8_0` KV cache + flash attention, and memory clearing):
 
 ```bash
 chmod +x scripts/setup_llama_cpp.sh
-./scripts/setup_llama_cpp.sh   # clones pinned llama.cpp tag b4920
+./scripts/setup_llama_cpp.sh   # clones pinned llama.cpp tag b13843 (override with LLAMA_TAG=...)
 ./gradlew assembleDebug
 ```
 

@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      llama_cpp_ref:
+        description: "llama.cpp tag/branch to build against (e.g. b13843 or master)"
+        required: false
+        default: "b13843"
+        type: string
 
 jobs:
   build:
@@ -44,7 +50,9 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
-      - name: Clone llama.cpp (b4920)
+      - name: Clone llama.cpp (${{ inputs.llama_cpp_ref || 'b13843' }})
+        env:
+          LLAMA_TAG: ${{ inputs.llama_cpp_ref || 'b13843' }}
         run: |
           chmod +x scripts/setup_llama_cpp.sh
           ./scripts/setup_llama_cpp.sh

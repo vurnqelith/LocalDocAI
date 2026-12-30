@@ -29,9 +29,12 @@ std::string g_cached_template;
 std::atomic<bool> g_stop_requested{false};
 std::atomic<bool> g_is_generating{false};
 
-void clear_context_memory(llama_context* ctx) {
+void clear_context_memory(llama_context* ctx, bool clear_data = true) {
     if (ctx != nullptr) {
-        llama_kv_self_clear(ctx);
+        llama_memory_t mem = llama_get_memory(ctx);
+        if (mem != nullptr) {
+            llama_memory_clear(mem, clear_data);
+        }
     }
 }
 
@@ -81,8 +84,11 @@ std::string resolve_chat_template(const llama_model* model) {
     if (combined.find("phi-3") != std::string::npos || combined.find("phi3") != std::string::npos) return "phi3";
     if (combined.find("phi-4") != std::string::npos || combined.find("phi4") != std::string::npos) return "chatml";
     if (combined.find("mistral") != std::string::npos) return "mistral-v0.3";
+    if (combined.find("llama-4") != std::string::npos || combined.find("llama4") != std::string::npos) return "llama4";
     if (combined.find("llama") != std::string::npos) return "llama3";
-    if (combined.find("qwen") != std::string::npos) return "chatml";
+    if (combined.find("granite") != std::string::npos) return "granite";
+    if (combined.find("deepseek") != std::string::npos) return "deepseek3";
+    if (combined.find("qwen") != std::string::npos || combined.find("smollm") != std::string::npos || combined.find("lfm") != std::string::npos) return "chatml";
     return "chatml";
 }
 
@@ -281,8 +287,7 @@ Java_com_localdoc_ai_data_llm_LlamaEngine_nativeLoadModel(
     // 6GB / Low-RAM optimization: strictly use mmap (stream weights from storage on demand)
     // and never mlock (which pins weights into physical RAM and triggers Android LMK).
     llama_model_params mparams = llama_model_default_params();
-    mparams.use_mmap = true;
-    mparams.use_mlock = false;
+    mparams.load_mode = LLAMA_LOAD_MODE_MMAP;
     mparams.n_gpu_layers = 0; // Safe CPU inference across all Android SoCs
 
     LOGI("Loading model via mmap (no mlock): %s", path.c_str());
@@ -305,14 +310,14 @@ Java_com_localdoc_ai_data_llm_LlamaEngine_nativeLoadModel(
     cparams.n_threads_batch = clamped_threads;
 
     if (useQ8KvCache == JNI_TRUE) {
-        // Halves KV cache RAM usage on low-memory devices; flash_attn=true is required in b4920 for Q8_0 V cache
+        // Halves KV cache RAM usage on low-memory devices; flash attention enabled for quantized V cache
         cparams.type_k = GGML_TYPE_Q8_0;
         cparams.type_v = GGML_TYPE_Q8_0;
-        cparams.flash_attn = true;
+        cparams.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
     } else {
         cparams.type_k = GGML_TYPE_F16;
         cparams.type_v = GGML_TYPE_F16;
-        cparams.flash_attn = false;
+        cparams.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED;
     }
 
     llama_context* ctx = llama_init_from_model(model, cparams);
@@ -321,7 +326,7 @@ Java_com_localdoc_ai_data_llm_LlamaEngine_nativeLoadModel(
         LOGW("Q8_0 KV + flash_attn context init failed; retrying with F16 KV at lean n_ctx/n_batch");
         cparams.type_k = GGML_TYPE_F16;
         cparams.type_v = GGML_TYPE_F16;
-        cparams.flash_attn = false;
+        cparams.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED;
         cparams.n_ctx = static_cast<uint32_t>(std::min(clamped_ctx, 512));
         cparams.n_batch = static_cast<uint32_t>(std::min(clamped_batch, 64));
         cparams.n_ubatch = cparams.n_batch;
@@ -359,7 +364,7 @@ Java_com_localdoc_ai_data_llm_LlamaEngine_nativeClearKvCache(
 ) {
     std::lock_guard<std::mutex> lock(g_engine_mutex);
     if (g_ctx != nullptr) {
-        clear_context_memory(g_ctx);
+        clear_context_memory(g_ctx, clearData == JNI_TRUE);
         LOGI("KV cache cleared (fullReset=%d)", clearData == JNI_TRUE ? 1 : 0);
     }
 }
@@ -538,22 +543,28 @@ Java_com_localdoc_ai_data_llm_LlamaEngine_nativeGenerateStream(
         LOGW("Prompt exceeded context; trimmed to %zu tokens (n_ctx=%u)", prompt_tokens.size(), n_ctx);
     }
 
-    // Configure sampler chain: penalties -> top-k -> top-p -> temp -> dist / greedy
+    // Configure sampler chain: top-k -> top-p -> penalties -> temp -> dist / greedy
+    // Running penalties after top-k/top-p avoids scanning Qwen3's 151k vocab on every token.
     auto sparams = llama_sampler_chain_default_params();
     llama_sampler* smpl = llama_sampler_chain_init(sparams);
 
-    if (repeatPenalty > 1.0f) {
-        llama_sampler_chain_add(
-            smpl,
-            llama_sampler_init_penalties(64, repeatPenalty, 0.0f, 0.0f)
-        );
-    }
-
     if (temperature <= 0.01f) {
+        if (repeatPenalty > 1.0f) {
+            llama_sampler_chain_add(
+                smpl,
+                llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, repeatPenalty, 0.0f, 0.0f)
+            );
+        }
         llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
     } else {
         llama_sampler_chain_add(smpl, llama_sampler_init_top_k(40));
         llama_sampler_chain_add(smpl, llama_sampler_init_top_p(std::clamp(topP, 0.05f, 1.0f), 1));
+        if (repeatPenalty > 1.0f) {
+            llama_sampler_chain_add(
+                smpl,
+                llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, repeatPenalty, 0.0f, 0.0f)
+            );
+        }
         llama_sampler_chain_add(smpl, llama_sampler_init_temp(std::clamp(temperature, 0.01f, 2.0f)));
         llama_sampler_chain_add(smpl, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
     }
