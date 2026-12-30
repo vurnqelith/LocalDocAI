@@ -50,6 +50,12 @@ class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setEnableOcrFallback(enabled: Boolean) = dataStore.setEnableOcrFallback(enabled)
 
+    override suspend fun setEnableOnlineTools(enabled: Boolean) = dataStore.setEnableOnlineTools(enabled)
+
+    override suspend fun setEnableAgentTools(enabled: Boolean) = dataStore.setEnableAgentTools(enabled)
+
+    override suspend fun setAgentMaxSteps(steps: Int) = dataStore.setAgentMaxSteps(steps)
+
     override suspend fun resetInferenceDefaults() = dataStore.resetInferenceDefaults()
 
     override suspend fun updateInference(settings: InferenceSettings) {

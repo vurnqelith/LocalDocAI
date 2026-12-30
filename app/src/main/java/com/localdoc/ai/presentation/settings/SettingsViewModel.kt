@@ -112,6 +112,25 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setEnableOcrFallback(enabled) }
     }
 
+    fun setEnableOnlineTools(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setEnableOnlineTools(enabled)
+            feedback.value = if (enabled) {
+                "Online Web Tools enabled (free DuckDuckGo/Wikipedia search & URL reader)."
+            } else {
+                "Online Web Tools turned OFF — app is strictly offline again."
+            }
+        }
+    }
+
+    fun setEnableAgentTools(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setEnableAgentTools(enabled) }
+    }
+
+    fun setAgentMaxSteps(steps: Int) {
+        viewModelScope.launch { settingsRepository.setAgentMaxSteps(steps) }
+    }
+
     fun clearKvCacheNow() {
         llamaEngine.clearKvCache(fullReset = true)
         feedback.value = "KV cache cleared."

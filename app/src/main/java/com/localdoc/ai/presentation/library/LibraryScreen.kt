@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Memory
@@ -100,6 +101,7 @@ fun LibraryScreen(
     onOpenGeneralChat: () -> Unit,
     onOpenDocumentsChat: (List<Long>) -> Unit,
     onNavigateToModels: () -> Unit,
+    onOpenFolderOrganizer: () -> Unit = {},
     viewModel: LibraryViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -176,6 +178,12 @@ fun LibraryScreen(
                             Text("Clear")
                         }
                     } else {
+                        IconButton(onClick = onOpenFolderOrganizer) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.DriveFileMove,
+                                contentDescription = "Organize phone folders"
+                            )
+                        }
                         RamMonitorBadge(
                             snapshot = state.ramSnapshot,
                             modifier = Modifier.padding(end = 10.dp),

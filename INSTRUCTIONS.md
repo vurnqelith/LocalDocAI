@@ -1,10 +1,15 @@
 # LocalDoc AI — Setup & User Instructions
 
-**LocalDoc AI** is a 100% offline-first Android Document & E-Book AI Assistant built with Kotlin, Jetpack Compose (Material 3), Clean Architecture (MVVM), Room, WorkManager, PdfBox-Android, Google ML Kit offline OCR, ONNX Runtime Mobile, and `llama.cpp` (JNI/NDK), tuned specifically for devices with **6 GB RAM**.
+**LocalDoc AI** is an offline-first Android Document & E-Book AI Assistant built with Kotlin, Jetpack Compose (Material 3), Clean Architecture (MVVM), Room, WorkManager, PdfBox-Android, Google ML Kit offline OCR, ONNX Runtime Mobile, and `llama.cpp` (JNI/NDK), tuned specifically for devices with **6 GB RAM** (with automatic low-free-RAM protection).
 
-- **Zero cloud APIs, zero ads, zero subscriptions**
-- **No `INTERNET` permission** in `AndroidManifest.xml` — enforced by Android OS
-- **Minimum Android version:** Android 8.0 (API 26) | **Target SDK:** 34
+- **Zero cloud LLMs, zero API keys, zero ads, zero subscriptions**
+- **Offline by default:** `Online Web Tools` is strictly **OFF by default** in Settings. Zero network sockets are opened unless you turn it ON.
+- **Minimum Android version:** Android 8.0 (API 26) | **Target SDK:** 34 | **Version:** `1.3.0`
+
+### What's New in v1.3.0
+- **Opt-In Online Web Tools (OFF by default):** Enable **Settings → Internet & Agentic Tools → Online Web Tools** for free **DuckDuckGo / Wikipedia search** and **public webpage reading** (no API keys required, SSRF-protected). Turn it OFF anytime to stay 100% offline.
+- **Agentic Tools in General Chat:** Built-in local tools (**Calculator**, **Current Date & Time**, **List Library**, **Search Library**) plus optional **Web Search** and **Read Webpage** when online tools are enabled, with fast-path shortcuts for math, time, and URLs.
+- **Safe Phone Folder Organizer:** Tap the folder-move icon in the Library top bar (or in Settings) to pick any folder via Android's Storage Access Framework (`OpenDocumentTree`), preview proposed subfolders, optionally ask your local `.gguf` model to refine names, confirm before moving, and **Undo** anytime. Nothing is ever deleted and no broad storage permission is required.
 
 ---
 

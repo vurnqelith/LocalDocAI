@@ -39,5 +39,15 @@ data class AppSettings(
     val useDynamicColors: Boolean = true,
     val inference: InferenceSettings = InferenceSettings(),
     val autoClearKvOnLowRam: Boolean = true,
-    val enableOcrFallback: Boolean = true
-)
+    val enableOcrFallback: Boolean = true,
+    // Strictly OFF by default to preserve offline-first privacy.
+    val enableOnlineTools: Boolean = false,
+    val enableAgentTools: Boolean = true,
+    val agentMaxSteps: Int = DEFAULT_AGENT_MAX_STEPS
+) {
+    companion object {
+        const val DEFAULT_AGENT_MAX_STEPS = 3
+        const val MIN_AGENT_MAX_STEPS = 1
+        const val MAX_AGENT_MAX_STEPS = 5
+    }
+}

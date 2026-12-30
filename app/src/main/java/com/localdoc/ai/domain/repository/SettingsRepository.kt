@@ -19,6 +19,9 @@ interface SettingsRepository {
     suspend fun setSystemPrompt(prompt: String)
     suspend fun setAutoClearKvOnLowRam(enabled: Boolean)
     suspend fun setEnableOcrFallback(enabled: Boolean)
+    suspend fun setEnableOnlineTools(enabled: Boolean)
+    suspend fun setEnableAgentTools(enabled: Boolean)
+    suspend fun setAgentMaxSteps(steps: Int)
     suspend fun resetInferenceDefaults()
     suspend fun updateInference(settings: InferenceSettings)
 }

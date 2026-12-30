@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.localdoc.ai.core.memory.MemoryMonitor
 import com.localdoc.ai.core.storage.ExportManager
+import com.localdoc.ai.data.agent.AgentOrchestrator
 import com.localdoc.ai.data.llm.LlamaEngine
 import com.localdoc.ai.domain.model.ChatMessage
 import com.localdoc.ai.domain.model.ChatMode
@@ -45,6 +46,8 @@ data class ReaderChatUiState(
     val activeCitation: CitationSource? = null,
     val llmStatus: LlmEngineStatus = LlmEngineStatus(),
     val ramSnapshot: RamSnapshot = RamSnapshot(),
+    val onlineToolsEnabled: Boolean = false,
+    val agentToolsEnabled: Boolean = true,
     val selectedTabIndex: Int = 1, // 0 = Reader, 1 = AI Chat
     val exportFeedback: String? = null,
     val exportedShareFile: Pair<File, String>? = null
@@ -57,6 +60,7 @@ class ReaderChatViewModel @Inject constructor(
     private val chatRepository: ChatRepository,
     private val settingsRepository: SettingsRepository,
     private val ragQueryUseCase: RagQueryUseCase,
+    private val agentOrchestrator: AgentOrchestrator,
     private val summarizeUseCase: MapReduceSummarizeUseCase,
     private val llamaEngine: LlamaEngine,
     private val memoryMonitor: MemoryMonitor,
@@ -94,6 +98,16 @@ class ReaderChatViewModel @Inject constructor(
         viewModelScope.launch {
             memoryMonitor.ramSnapshot.collect { snap ->
                 _uiState.update { it.copy(ramSnapshot = snap) }
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.observeSettings().collect { appSettings ->
+                _uiState.update {
+                    it.copy(
+                        onlineToolsEnabled = appSettings.enableOnlineTools,
+                        agentToolsEnabled = appSettings.enableAgentTools
+                    )
+                }
             }
         }
         viewModelScope.launch {
@@ -364,19 +378,29 @@ class ReaderChatViewModel @Inject constructor(
                 isStreaming = true
             )
 
-            val settings = settingsRepository.getCurrentSettings().inference
+            val appSettings = settingsRepository.getCurrentSettings()
+            val settings = appSettings.inference
             var latestContent = ""
             var latestCitations: List<CitationSource> = emptyList()
             var latestTps = 0f
 
             try {
-                ragQueryUseCase.executeForMode(
-                    mode = mode,
-                    question = question,
-                    documentIds = activeDocIds,
-                    recentHistory = historySnapshot,
-                    settings = settings
-                ).collect { update ->
+                val streamFlow = if (mode == ChatMode.GENERAL || activeDocIds.isEmpty()) {
+                    agentOrchestrator.runGeneralWithTools(
+                        question = question,
+                        recentHistory = historySnapshot,
+                        appSettings = appSettings
+                    )
+                } else {
+                    ragQueryUseCase.executeForMode(
+                        mode = mode,
+                        question = question,
+                        documentIds = activeDocIds,
+                        recentHistory = historySnapshot,
+                        settings = settings
+                    )
+                }
+                streamFlow.collect { update ->
                     latestCitations = update.citations
                     latestTps = update.tokensPerSecond
                     latestContent = when {

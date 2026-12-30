@@ -2,8 +2,9 @@
 
 100% offline-first Android Document & E-Book AI Assistant built with **Kotlin**, **Jetpack Compose (Material 3)**, **Clean Architecture (MVVM)**, **Room**, **WorkManager**, **PdfBox-Android**, **Google ML Kit Offline OCR**, **ONNX Runtime Mobile**, and **llama.cpp (JNI/NDK)** — strictly engineered for devices with **6GB RAM**.
 
-- Zero cloud APIs, zero billing/paywalls, and **no `android.permission.INTERNET`** in `AndroidManifest.xml`.
-- Target SDK: `34` | Min SDK: `26` | `android:largeHeap="true"`.
+- Zero cloud LLMs, zero API keys, zero billing/paywalls. **Offline by default**: `Online Web Tools` is strictly **OFF** in Settings unless you turn it on (zero network sockets opened while OFF).
+- Target SDK: `34` | Min SDK: `26` | `android:largeHeap="true"` | Version: `1.3.0`.
+- Includes built-in **Agentic Tools** (Calculator, Date/Time, Library Search, List Docs + optional free DuckDuckGo/Wikipedia Search & Webpage Reader) and a **Safe Phone Folder Organizer** (`OpenDocumentTree` with Preview → Confirm → Undo).
 
 ## Enabling the Native `llama.cpp` Engine
 

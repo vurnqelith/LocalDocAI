@@ -42,6 +42,9 @@ class SettingsDataStore @Inject constructor(
         val SYSTEM_PROMPT = stringPreferencesKey("system_prompt")
         val AUTO_CLEAR_KV_LOW_RAM = booleanPreferencesKey("auto_clear_kv_low_ram")
         val ENABLE_OCR_FALLBACK = booleanPreferencesKey("enable_ocr_fallback")
+        val ENABLE_ONLINE_TOOLS = booleanPreferencesKey("enable_online_tools")
+        val ENABLE_AGENT_TOOLS = booleanPreferencesKey("enable_agent_tools")
+        val AGENT_MAX_STEPS = intPreferencesKey("agent_max_steps")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -68,7 +71,11 @@ class SettingsDataStore @Inject constructor(
                 systemPrompt = prefs[Keys.SYSTEM_PROMPT] ?: InferenceSettings.DEFAULT_SYSTEM_PROMPT
             ),
             autoClearKvOnLowRam = prefs[Keys.AUTO_CLEAR_KV_LOW_RAM] ?: true,
-            enableOcrFallback = prefs[Keys.ENABLE_OCR_FALLBACK] ?: true
+            enableOcrFallback = prefs[Keys.ENABLE_OCR_FALLBACK] ?: true,
+            enableOnlineTools = prefs[Keys.ENABLE_ONLINE_TOOLS] ?: false,
+            enableAgentTools = prefs[Keys.ENABLE_AGENT_TOOLS] ?: true,
+            agentMaxSteps = (prefs[Keys.AGENT_MAX_STEPS] ?: AppSettings.DEFAULT_AGENT_MAX_STEPS)
+                .coerceIn(AppSettings.MIN_AGENT_MAX_STEPS, AppSettings.MAX_AGENT_MAX_STEPS)
         )
     }
 
@@ -123,6 +130,23 @@ class SettingsDataStore @Inject constructor(
 
     suspend fun setEnableOcrFallback(enabled: Boolean) {
         context.settingsDataStore.edit { it[Keys.ENABLE_OCR_FALLBACK] = enabled }
+    }
+
+    suspend fun setEnableOnlineTools(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.ENABLE_ONLINE_TOOLS] = enabled }
+    }
+
+    suspend fun setEnableAgentTools(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.ENABLE_AGENT_TOOLS] = enabled }
+    }
+
+    suspend fun setAgentMaxSteps(steps: Int) {
+        context.settingsDataStore.edit {
+            it[Keys.AGENT_MAX_STEPS] = steps.coerceIn(
+                AppSettings.MIN_AGENT_MAX_STEPS,
+                AppSettings.MAX_AGENT_MAX_STEPS
+            )
+        }
     }
 
     suspend fun resetInferenceDefaults() {

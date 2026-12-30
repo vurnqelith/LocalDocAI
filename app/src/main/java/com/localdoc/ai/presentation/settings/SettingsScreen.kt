@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.Button
@@ -51,6 +52,7 @@ import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(
+    onOpenFolderOrganizer: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -248,6 +250,45 @@ fun SettingsScreen(
                         Icon(Icons.Rounded.CleaningServices, contentDescription = null)
                         Spacer(Modifier.padding(end = 6.dp))
                         Text("Clear KV Cache Now")
+                    }
+                }
+            }
+
+            // Opt-in Internet & Agentic Tools
+            item {
+                SettingsSectionCard(title = "Internet & Agentic Tools") {
+                    SwitchRow(
+                        title = "Online Web Tools (OFF by default)",
+                        subtitle = if (state.settings.enableOnlineTools) {
+                            "ON: General Chat can search DuckDuckGo / Wikipedia and read public URLs. No API keys or cloud LLMs."
+                        } else {
+                            "OFF: Strictly offline. Zero network connections are ever made."
+                        },
+                        checked = state.settings.enableOnlineTools,
+                        onCheckedChange = viewModel::setEnableOnlineTools
+                    )
+                    SwitchRow(
+                        title = "Enable Agentic Tools",
+                        subtitle = "Allows General Chat to use Calculator, Date/Time, Library Search, and (if enabled above) Web Search.",
+                        checked = state.settings.enableAgentTools,
+                        onCheckedChange = viewModel::setEnableAgentTools
+                    )
+                    SliderSettingRow(
+                        title = "Max Agent Steps",
+                        valueLabel = "${state.settings.agentMaxSteps} steps",
+                        subtitle = "Higher values help bigger phones (1.7B–4B models); 2–3 is best on smaller devices.",
+                        value = state.settings.agentMaxSteps.toFloat(),
+                        valueRange = 1f..5f,
+                        steps = 3,
+                        onValueChange = { viewModel.setAgentMaxSteps(it.roundToInt()) }
+                    )
+                    OutlinedButton(
+                        onClick = onOpenFolderOrganizer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = null)
+                        Spacer(Modifier.padding(end = 6.dp))
+                        Text("Open Phone Folder Organizer")
                     }
                 }
             }

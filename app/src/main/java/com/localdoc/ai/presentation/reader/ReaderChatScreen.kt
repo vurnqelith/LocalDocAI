@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Stop
@@ -224,7 +225,10 @@ fun ReaderChatScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            ChatModeBadge(isGeneralMode = isGeneralMode)
+                            ChatModeBadge(
+                                isGeneralMode = isGeneralMode,
+                                onlineToolsEnabled = state.onlineToolsEnabled && state.agentToolsEnabled
+                            )
                             state.llmStatus.detectedTemplateName?.let { tmpl ->
                                 Text(
                                     text = tmpl,
@@ -385,13 +389,17 @@ fun ReaderChatScreen(
 }
 
 @Composable
-private fun ChatModeBadge(isGeneralMode: Boolean) {
+private fun ChatModeBadge(
+    isGeneralMode: Boolean,
+    onlineToolsEnabled: Boolean = false
+) {
+    val showOnline = isGeneralMode && onlineToolsEnabled
     Surface(
         shape = RoundedCornerShape(6.dp),
-        color = if (isGeneralMode) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.primaryContainer
+        color = when {
+            showOnline -> MaterialTheme.colorScheme.tertiaryContainer
+            isGeneralMode -> MaterialTheme.colorScheme.secondaryContainer
+            else -> MaterialTheme.colorScheme.primaryContainer
         }
     ) {
         Row(
@@ -400,23 +408,31 @@ private fun ChatModeBadge(isGeneralMode: Boolean) {
             horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Icon(
-                imageVector = if (isGeneralMode) Icons.Rounded.Forum else Icons.Rounded.Book,
+                imageVector = when {
+                    showOnline -> Icons.Rounded.Language
+                    isGeneralMode -> Icons.Rounded.Forum
+                    else -> Icons.Rounded.Book
+                },
                 contentDescription = null,
-                tint = if (isGeneralMode) {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onPrimaryContainer
+                tint = when {
+                    showOnline -> MaterialTheme.colorScheme.onTertiaryContainer
+                    isGeneralMode -> MaterialTheme.colorScheme.onSecondaryContainer
+                    else -> MaterialTheme.colorScheme.onPrimaryContainer
                 },
                 modifier = Modifier.size(11.dp)
             )
             Text(
-                text = if (isGeneralMode) "General Chat (Offline AI)" else "Document Chat",
+                text = when {
+                    showOnline -> "General Chat (Online Tools ON)"
+                    isGeneralMode -> "General Chat (Offline AI)"
+                    else -> "Document Chat"
+                },
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = if (isGeneralMode) {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onPrimaryContainer
+                color = when {
+                    showOnline -> MaterialTheme.colorScheme.onTertiaryContainer
+                    isGeneralMode -> MaterialTheme.colorScheme.onSecondaryContainer
+                    else -> MaterialTheme.colorScheme.onPrimaryContainer
                 },
                 maxLines = 1
             )

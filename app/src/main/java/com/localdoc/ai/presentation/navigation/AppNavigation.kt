@@ -26,6 +26,7 @@ import androidx.navigation.navArgument
 import com.localdoc.ai.domain.model.ChatMode
 import com.localdoc.ai.presentation.library.LibraryScreen
 import com.localdoc.ai.presentation.models.ModelManagerScreen
+import com.localdoc.ai.presentation.organizer.FolderOrganizerScreen
 import com.localdoc.ai.presentation.reader.ReaderChatScreen
 import com.localdoc.ai.presentation.settings.SettingsScreen
 
@@ -33,6 +34,7 @@ sealed class Route(val route: String) {
     data object Library : Route("library")
     data object Models : Route("models")
     data object Settings : Route("settings")
+    data object FolderOrganizer : Route("organizer")
     data object ReaderChat : Route("reader_chat?mode={mode}&docIds={docIds}") {
         fun general(): String = "reader_chat?mode=${ChatMode.GENERAL.name}&docIds="
         fun forDocuments(docIds: List<Long>): String =
@@ -109,6 +111,11 @@ fun LocalDocNavHost() {
                                 launchSingleTop = true
                                 restoreState = true
                             }
+                        },
+                        onOpenFolderOrganizer = {
+                            navController.navigate(Route.FolderOrganizer.route) {
+                                launchSingleTop = true
+                            }
                         }
                     )
                 }
@@ -118,7 +125,19 @@ fun LocalDocNavHost() {
                 }
 
                 composable(Route.Settings.route) {
-                    SettingsScreen()
+                    SettingsScreen(
+                        onOpenFolderOrganizer = {
+                            navController.navigate(Route.FolderOrganizer.route) {
+                                launchSingleTop = true
+                            }
+                        }
+                    )
+                }
+
+                composable(Route.FolderOrganizer.route) {
+                    FolderOrganizerScreen(
+                        onBack = { navController.popBackStack() }
+                    )
                 }
 
                 composable(
