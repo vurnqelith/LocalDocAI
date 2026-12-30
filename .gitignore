@@ -1,0 +1,32 @@
+# Gradle & Android Studio
+.gradle/
+.kotlin/
+.idea/
+*.iml
+local.properties
+build/
+app/build/
+app/.cxx/
+captures/
+.externalNativeBuild/
+
+# Binaries & APKs
+*.apk
+*.aab
+*.so
+*.keystore
+*.jks
+
+# Cloned native dependency (fetched via scripts/setup_llama_cpp.sh or CMake FetchContent)
+app/src/main/cpp/llama.cpp/
+
+# Local ML models (do not commit multi-GB weights)
+*.gguf
+*.onnx
+app/src/main/assets/models/*.onnx
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*~

@@ -1,0 +1,124 @@
+# LocalDoc AI — Setup & User Instructions
+
+**LocalDoc AI** is a 100% offline-first Android Document & E-Book AI Assistant built with Kotlin, Jetpack Compose (Material 3), Clean Architecture (MVVM), Room, WorkManager, PdfBox-Android, Google ML Kit offline OCR, ONNX Runtime Mobile, and `llama.cpp` (JNI/NDK), tuned specifically for devices with **6 GB RAM**.
+
+- **Zero cloud APIs, zero ads, zero subscriptions**
+- **No `INTERNET` permission** in `AndroidManifest.xml` — enforced by Android OS
+- **Minimum Android version:** Android 8.0 (API 26) | **Target SDK:** 34
+
+---
+
+## 1. Fastest Way to Get the Ready-to-Install APK (No Coding Needed)
+
+This repository includes a GitHub Actions workflow (`.github/workflows/android-build.yml`) that compiles the app **with the native `llama.cpp` engine (`liblocaldoc_llama.so`)** and runs all unit tests automatically.
+
+1. Open the repository on GitHub and click the **Actions** tab.
+2. Select the latest successful **Build Android APK (with llama.cpp)** run.
+3. Under **Artifacts**, download **`LocalDocAI-debug-apk`**.
+4. Unzip the downloaded file on your Android phone to get `app-debug.apk`.
+5. Tap `app-debug.apk` to install it (enable **Install unknown apps** for your file manager/browser if prompted).
+
+---
+
+## 2. Building Locally in Android Studio / CLI
+
+### Prerequisites
+- Android Studio Ladybug (or newer) or JDK 17–21 + Android SDK 34
+- Android NDK (`ndk;26.3.11579264` or newer) and CMake `3.22.1`
+- `git` (to fetch `llama.cpp`)
+
+### Steps
+```bash
+# 1. Clone the repository
+git clone <your-repo-url>
+cd LocalDocAI
+
+# 2. Fetch pinned llama.cpp (tag b4920)
+chmod +x scripts/setup_llama_cpp.sh
+./scripts/setup_llama_cpp.sh
+
+# 3. Build APK with native liblocaldoc_llama.so + run unit tests
+./gradlew testDebugUnitTest assembleDebug
+```
+
+The built APK will be at:
+```
+app/build/outputs/apk/debug/app-debug.apk
+```
+
+> **Tip:** To build without Android NDK (Kotlin/Compose UI + parsers only, no LLM inference), simply skip step 2 and run `./gradlew assembleDebug`. The app launches cleanly without crashing and displays a status notice in **Models**.
+
+---
+
+## 3. Importing a Local LLM (`.gguf` Model)
+
+1. Download any open-weight quantized `.gguf` chat model to your phone's storage (for example from Hugging Face).
+2. **Recommended models for 6 GB RAM phones (keep under 2.8 GB):**
+   - `Qwen2.5-1.5B-Instruct` (`Q4_K_M`, ~1.0 GB) — very fast & accurate
+   - `Llama-3.2-3B-Instruct` (`Q4_K_M`, ~2.0 GB) — great reasoning quality
+   - `Gemma-2-2B-it` (`Q4_K_M`, ~1.6 GB) — strong summarization
+   - `Phi-3.5-mini-instruct` (`Q4_K_M`, ~2.2 GB) — concise Q&A
+3. Open **LocalDoc AI → Models → Import .gguf**.
+4. Pick the `.gguf` file via Android's file picker. LocalDoc AI automatically:
+   - Reads the GGUF header (architecture, quantization, parameter count, context length)
+   - Shows a **RAM Safety Warning** if the file exceeds **2.8 GB**
+   - Streams weights using `use_mmap = true` and `use_mlock = false` so Android's Low Memory Killer does not terminate the app
+   - Auto-detects the embedded chat template (`llama_model_chat_template`) for Llama, Qwen, Gemma, Phi, and Mistral automatically
+
+---
+
+## 4. Optional: Enabling Neural Embeddings (`all-MiniLM-L6-v2` ONNX)
+
+Out of the box, the app runs a deterministic **384-d lexical feature-hashing fallback** so search and Q&A work immediately offline with zero extra downloads.
+
+To upgrade to neural semantic vector search using **ONNX Runtime Mobile**:
+1. Download quantized **`all-MiniLM-L6-v2.onnx`** (~23 MB) and its matching **`vocab.txt`**.
+2. **Option A (in-app):** Open **Models → RAG Embedding Model** → tap **Import .onnx** and **Import vocab**, then tap **Re-index Library with ONNX**.
+3. **Option B (bundle into APK before building):** Place both files at:
+   - `app/src/main/assets/models/all-MiniLM-L6-v2.onnx`
+   - `app/src/main/assets/models/vocab.txt`
+
+---
+
+## 5. Using LocalDoc AI
+
+- **Library Screen**
+  - Tap **Import** to add `.pdf` (digital or scanned), `.epub`, `.docx`, `.txt`, `.md`, `.csv`, or `.html` files.
+  - Indexing runs in the background via `WorkManager` with a foreground notification, progress bar, and **Cancel** button.
+  - Scanned PDF pages automatically trigger bundled offline **Google ML Kit Text Recognition OCR**.
+  - **Long-press** multiple documents to select them and launch **Multi-Document Chat**.
+- **Reader & AI Chat Screen**
+  - **Phones:** Switch between **Reader** and **AI Chat** tabs.
+  - **Tablets / Landscape:** Side-by-side split view.
+  - **One-tap Map-Reduce Summaries:** Tap **TL;DR**, **Chapters**, or **Takeaways** to summarize even large books sequentially without overflowing the 2048-token context window.
+  - **Clickable Citations:** Tap inline `[Page X]` / `[Chapter Y]` links or citation chips to open the exact source passage bottom sheet and jump straight to that page in the Reader.
+  - **History & Export:** Tap the **History** icon for saved chat sessions, or **Download** to export as Markdown (`.md`) or PDF (`.pdf`).
+- **Settings Screen**
+  - Theme: **OLED Dark (`#000000`)**, **Light**, or **System**, plus Material You dynamic accent colors.
+  - Context Window: `512`–`4096` (default `2048` for 6 GB RAM safety).
+  - Temperature (`0.7`), Top-P (`0.9`), Repeat Penalty (`1.1`), CPU Threads (auto-detected performance cores), Max Output Tokens, and editable **System Prompt**.
+  - Toggle automatic **KV cache clearing** on Android `onTrimMemory` events and **OCR fallback**.
+- **Live RAM Monitor Badge**
+  - Visible in the top app bar showing real-time used/total device RAM with green/amber/red status dot.
+
+---
+
+## 6. Troubleshooting
+
+| Issue | Solution |
+| --- | --- |
+| "Native llama.cpp engine not linked" | Download the APK built by GitHub Actions, or run `./scripts/setup_llama_cpp.sh` with Android NDK installed and rebuild. |
+| App closes or slows down on a large model | Use a `Q4_K_M` model ≤ **2.8 GB**, keep Context Window at `2048`, and leave **Auto-clear KV Cache** enabled. |
+| Slow indexing on a scanned PDF | Scanned pages run offline OCR page-by-page; you can pause/cancel anytime from the notification or Library card. |
+| No text extracted from a PDF | Make sure **Offline OCR Fallback for Scanned PDFs** is enabled in **Settings**. |
+| Poor semantic search results | Import `all-MiniLM-L6-v2.onnx` + `vocab.txt` in **Models** and tap **Re-index Library with ONNX**. |
+
+---
+
+## 7. Running Tests & Lint
+
+```bash
+./gradlew testDebugUnitTest lintDebug
+```
+
+Key unit tests cover `RecursiveTextSplitter`, `VectorSearchEngine`, `WordPieceTokenizer`, `GgufMetadataParser`, Room `Converters`, `DocumentFormat` detection, `Formatters`, `TokenEstimator`, and the 2.8 GB RAM safety threshold.

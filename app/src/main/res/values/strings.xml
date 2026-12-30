@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LocalDoc AI</string>
+    <string name="indexing_channel_name">Document Indexing</string>
+    <string name="indexing_channel_desc">Shows progress while parsing, running OCR, and embedding documents locally.</string>
+    <string name="model_channel_name">Model Loading</string>
+    <string name="model_channel_desc">Shows status while importing or preparing local GGUF models.</string>
+    <string name="cancel_indexing">Cancel</string>
+</resources>
