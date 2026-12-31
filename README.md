@@ -6,6 +6,11 @@
 - Target SDK: `34` | Min SDK: `26` | `android:largeHeap="true"` | Version: `1.4.0`.
 - Includes built-in **Agentic Tools** (Calculator, Date/Time, Library Search, List Docs + optional free DuckDuckGo/Wikipedia Search & Webpage Reader) and a **Safe Phone Folder Organizer** (`OpenDocumentTree` with Preview → Confirm → Undo).
 
+## Download APK
+
+- **Latest Release (recommended, direct APK):** [https://github.com/vurnqelith/LocalDocAI/releases/latest](https://github.com/vurnqelith/LocalDocAI/releases/latest) (`LocalDocAI-v1.4.0-debug.apk`)
+- **CI Artifacts (latest `main` build / custom `llama.cpp` rebuilds):** [https://github.com/vurnqelith/LocalDocAI/actions](https://github.com/vurnqelith/LocalDocAI/actions)
+
 ## Enabling the Native `llama.cpp` Engine
 
 To compile `liblocaldoc_llama.so` (configured with `LLAMA_LOAD_MODE_MMAP`, automatic `llama_model_chat_template` detection, UTF-8 safe token streaming, `Q8_0` KV cache + flash attention, and memory clearing):

@@ -36,10 +36,10 @@
 ### Steps
 ```bash
 # 1. Clone the repository
-git clone <your-repo-url>
+git clone https://github.com/vurnqelith/LocalDocAI.git
 cd LocalDocAI
 
-# 2. Fetch pinned llama.cpp (tag b4920)
+# 2. Fetch pinned llama.cpp (tag b13843)
 chmod +x scripts/setup_llama_cpp.sh
 ./scripts/setup_llama_cpp.sh
 
@@ -68,12 +68,12 @@ app/build/outputs/apk/debug/app-debug.apk
      - `Qwen2.5-1.5B-Instruct` (`Q4_K_M`, ~1.0 GB) — great balance of speed & quality
    - **Plenty of free RAM (2.5+ GB free on 6 GB+ phones):**
      - `Gemma-2-2B-it` (`Q4_K_M`, ~1.6 GB) or `Llama-3.2-3B-Instruct` (`Q4_K_M`, ~2.0 GB)
-   > **Automatic Low-RAM Protection:** When free RAM drops below 2.2 GB (or 1.2 GB), LocalDoc AI automatically lowers context window (`1024` / `512`), batch size (`64`), thread count (`2–3`), and switches to a quantized **`Q8_0` KV cache** with `use_mmap = true` / `use_mlock = false`. Startup auto-load is also skipped after tight RAM or any interrupted load so the app never gets stuck crash-looping.
+   > **Automatic Low-RAM Protection:** When free RAM drops below 2.2 GB (or 1.2 GB), LocalDoc AI automatically lowers context window (`1024` / `512`), batch size (`64`), thread count (`2–3`), and switches to a quantized **`Q8_0` KV cache** with `LLAMA_LOAD_MODE_MMAP` (no mlock). Startup auto-load is also skipped after tight RAM or any interrupted load so the app never gets stuck crash-looping.
 3. Open **LocalDoc AI → Models → Import .gguf**.
 4. Pick the `.gguf` file via Android's file picker. LocalDoc AI automatically:
    - Reads the GGUF header (architecture, quantization, parameter count, context length)
    - Shows a **RAM Safety Warning** if the file exceeds **2.8 GB**
-   - Streams weights using `use_mmap = true` and `use_mlock = false` so Android's Low Memory Killer does not terminate the app
+   - Streams weights using `LLAMA_LOAD_MODE_MMAP` (without mlock) so Android's Low Memory Killer does not terminate the app
    - Auto-detects the embedded chat template (`llama_model_chat_template`) for Llama, Qwen, Gemma, Phi, and Mistral automatically
 
 ---
